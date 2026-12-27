@@ -1,461 +1,165 @@
-/*PS4 Interface Version 2.0.0
-  thanks to
-  https://codepen.io/Kapilnemo/pen/bwYoPZ
-  and
-  https://codepen.io/rstacruz/pen/oxJqNv
-  and
-  https://codepen.io/Pixmy/pen/qaYQoV
-*/
-$(document).ready(function(){
-		$(".gameText").hide();
-		$('.gameTitle').hide();
-		$('#store').hide();
-		timeout();
+(function () {
+  "use strict";
 
-		/* Variables for current position
-		var x, y;
+  const $ = (id) => document.getElementById(id);
+  const profileScreen = $("profile-screen");
+  const homeScreen = $("home-screen");
+  const enterButton = $("enter-button");
+  const appGrid = $("app-grid");
+  const appCount = $("app-count");
+  const libraryCount = $("library-count");
+  let focusIndex = 0;
+  let controls = [];
+  let gamepadWasPressed = {};
 
-		
-		function handleMouse(e) {
-		  // Verify that x and y already have some value
-		  if (x && y) {
-		    // Scroll window by difference between current and previous positions
-		    window.scrollBy(e.clientX - x, e.clientY - y);
-		  }
+  function enterHome() {
+    if (!profileScreen || !homeScreen || homeScreen.classList.contains("hidden") === false) return;
+    profileScreen.classList.add("hidden");
+    homeScreen.classList.remove("hidden");
+    loadApps();
+    refreshControls();
+    if (controls[0]) controls[0].focus();
+  }
 
-		  // Store current position
-		  x = e.clientX;
-		  y = e.clientY;
-		}
-  		*/
+  function refreshControls() {
+    controls = Array.from(document.querySelectorAll("#app-grid button, #downloads-button"));
+    if (focusIndex >= controls.length) focusIndex = 0;
+  }
 
-    //Clock
-function currentTime() {
-  let date = new Date(); 
-  let hh = date.getHours();
-  let mm = date.getMinutes();
+  function makeAppCard(app, index) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "app-card";
+    button.dataset.package = app.id || "";
+    button.dataset.index = String(index);
+    button.setAttribute("aria-label", "Abrir " + (app.nombre || "aplicación"));
 
-   hh = (hh < 10) ? "0" + hh : hh;
-   mm = (mm < 10) ? "0" + mm : mm;
-    
-   let time = hh + ":" + mm;
+    if (app.icono) {
+      const icon = document.createElement("img");
+      icon.className = "app-icon";
+      icon.alt = "";
+      icon.src = app.icono;
+      icon.onerror = () => {
+        icon.remove();
+        const fallback = document.createElement("span");
+        fallback.className = "app-icon-fallback";
+        fallback.textContent = (app.nombre || "A").trim().charAt(0).toUpperCase();
+        button.insertBefore(fallback, button.firstChild);
+      };
+      button.appendChild(icon);
+    } else {
+      const fallback = document.createElement("span");
+      fallback.className = "app-icon-fallback";
+      fallback.textContent = (app.nombre || "A").trim().charAt(0).toUpperCase();
+      button.appendChild(fallback);
+    }
 
-  document.getElementById("clock").innerText = time; 
-  let t = setTimeout(function(){ currentTime() }, 1000);
-}
-    
-currentTime();
-    
-    //Controller
-const rAF = window.mozRequestAnimationFrame || window.requestAnimationFrame;
-let current = 1;
-let focusable = document.querySelectorAll('a.href, [tabindex], [tabindex]:not([tabindex="-1"])');
+    const name = document.createElement("span");
+    name.className = "app-name";
+    name.textContent = app.nombre || "Aplicación";
+    button.appendChild(name);
 
-window.addEventListener('gamepadconnected', function (e) {
-    updateLoop();
-});
-//Audios
-function play_a() {
-    var audio = new Audio('./assets/js/navigate.mp3');
-    audio.play();
-}
-    
-function play_b() {
-    var audio = new Audio('./assets/js/startup.mp3');
-    audio.play();
-}
-    
-function play_c() {
-    var audio = new Audio('./assets/js/shutdown.mp3');
-    audio.play();
-}
-    
-function play_d() {
-    var audio = new Audio('./assets/js/reward.mp3');
-    audio.play();
-}
-// event listener for vibration button
-const btnVibration = document.querySelector('#vibration');
-if (btnVibration) {
-    btnVibration.addEventListener('click', function (e) {
-        hapticFeedback();
+    button.addEventListener("click", () => {
+      if (window.LauncherBridge) window.LauncherBridge.abrirJuego(app.id);
     });
-}
-
-function hapticFeedback() {
-    navigator.getGamepads()[0].vibrationActuator.playEffect('dual-rumble', {
-        startDelay: 0,
-        duration: 1500,
-        weakMagnitude: 1,
-        strongMagnitude: 1
+    button.addEventListener("focus", () => {
+      focusIndex = controls.indexOf(button);
     });
-}
+    return button;
+  }
 
-function shutdown(){
-    play_c();
-    setTimeout(() => {
-        document.location.reload();
-    }, 1420);
-};
+  function loadApps() {
+    appGrid.replaceChildren();
+    const apps = window.LauncherBridge ? window.LauncherBridge.obtenerJuegos() : [];
+    apps.sort((a, b) => (a.nombre || "").localeCompare(b.nombre || "", "es"));
+    if (!apps.length) {
+      const empty = document.createElement("div");
+      empty.className = "empty-card";
+      empty.textContent = "No se encontraron aplicaciones. Esta biblioteca se completa desde Android cuando instalás aplicaciones compatibles.";
+      appGrid.appendChild(empty);
+      appCount.textContent = "0 aplicaciones";
+      libraryCount.textContent = "BIBLIOTECA VACÍA";
+    } else {
+      apps.forEach((app, index) => appGrid.appendChild(makeAppCard(app, index)));
+      appCount.textContent = apps.length + (apps.length === 1 ? " aplicación" : " aplicaciones");
+      libraryCount.textContent = apps.length + " ELEMENTOS";
+    }
+    refreshControls();
+  }
 
-const shutdown2 = document.querySelector('#shutdown');
-if (shutdown2) {
-    shutdown2.addEventListener('click', function (e) {
-        shutdown();
-        navigator.getGamepads()[0].vibrationActuator.playEffect('dual-rumble', {
-        startDelay: 0,
-        duration: 250,
-        weakMagnitude: 1,
-        strongMagnitude: 1
+  function moveFocus(delta) {
+    refreshControls();
+    if (!controls.length) return;
+    focusIndex = (focusIndex + delta + controls.length) % controls.length;
+    controls[focusIndex].focus();
+    controls[focusIndex].scrollIntoView({ block: "nearest", inline: "nearest" });
+  }
+
+  function activateFocused() {
+    refreshControls();
+    if (controls[focusIndex]) controls[focusIndex].click();
+  }
+
+  function updateClock() {
+    const now = new Date();
+    const el = $("clock");
+    if (el) el.textContent = now.toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit" });
+  }
+
+  function pollGamepad() {
+    const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+    const pad = Array.from(pads).find(Boolean);
+    if (pad) {
+      const pressed = (index) => !!(pad.buttons[index] && pad.buttons[index].pressed);
+      const edge = (key, value, action) => {
+        if (value && !gamepadWasPressed[key]) action();
+        gamepadWasPressed[key] = value;
+      };
+
+      const onProfile = !profileScreen.classList.contains("hidden");
+      if (onProfile) {
+        edge("confirm", pressed(0), enterHome);
+      } else {
+        edge("left", pressed(14) || (pad.axes[0] || 0) < -0.65, () => moveFocus(-1));
+        edge("right", pressed(15) || (pad.axes[0] || 0) > 0.65, () => moveFocus(1));
+        edge("confirm", pressed(0), activateFocused);
+        edge("back", pressed(1), () => {
+          homeScreen.classList.add("hidden");
+          profileScreen.classList.remove("hidden");
+        });
+      }
+    }
+    window.requestAnimationFrame(pollGamepad);
+  }
+
+  if (enterButton) enterButton.addEventListener("click", enterHome);
+  if ($("downloads-button")) {
+    $("downloads-button").addEventListener("click", () => {
+      window.location.href = "descargas.html";
     });
-    });
-}
-//Navigate on page
-function jump_last(index) {
-    current = index % focusable.length;
-    index++;
-    if (current <= 0 || current < 15) {
-        current = 15;
-    }
-    focusable[current].focus();
-}
-    
-function jump_first() {
-  current = 1;
-  focusable[current].focus();
-}
-    
-function nextItem(index) {
-  index++;
-  current = index % focusable.length;
-  if (current === 0 && index !== 1) {
-    current = 1;
   }
-  focusable[current].focus();
-}
 
-function prevItem(index) {
-    index--;
-    current = index % focusable.length;
-    if (current < 1) {
-        current = focusable.length - 1;
+  document.addEventListener("keydown", (event) => {
+    if (!profileScreen.classList.contains("hidden")) {
+      if (event.code === "Enter" || event.code === "Space" || event.code === "NumpadEnter") {
+        event.preventDefault();
+        enterHome();
+      }
+      return;
     }
-    focusable[current].focus();
-}
-
-let index = 0;
-    
-function upItem() {
-    current = index % focusable.length;
-  if (index === 0) {
-    index = focusable.length - 1;
-  } else {
-    let currentOffsetTop = focusable[index].offsetTop;
-    let prevOffsetTop = focusable[index - 1]?.offsetTop; // add a check for undefined here
-    while (index > 0 && currentOffsetTop === prevOffsetTop) {
-      index--;
-      currentOffsetTop = focusable[index].offsetTop;
-      prevOffsetTop = focusable[index - 1]?.offsetTop; // add a check for undefined here
+    if (event.code === "ArrowRight" || event.code === "ArrowDown") {
+      event.preventDefault(); moveFocus(1);
+    } else if (event.code === "ArrowLeft" || event.code === "ArrowUp") {
+      event.preventDefault(); moveFocus(-1);
+    } else if (event.code === "Enter" || event.code === "Space") {
+      event.preventDefault(); activateFocused();
+    } else if (event.code === "Escape" || event.code === "Backspace") {
+      homeScreen.classList.add("hidden");
+      profileScreen.classList.remove("hidden");
     }
-    focusable[index].focus();
-  }
-}
+  });
 
-function downItem() {
-  if (index === focusable.length - 1) {
-    index = 0;
-  } else {
-    let currentOffsetTop = focusable[index].offsetTop;
-    let nextOffsetTop = focusable[index + 1]?.offsetTop; // add a check for undefined here
-    while (index < focusable.length - 1 && currentOffsetTop === nextOffsetTop) {
-        index++;
-        currentOffsetTop = focusable[index].offsetTop;
-        nextOffsetTop = focusable[index + 1]?.offsetTop; // add a check for undefined here
-    }
-    focusable[index].focus();
-  }
-}
-
-function clickItem(index) {
-    if (focusable[index]) {
-        focusable[index].click();
-    }
-}
-
-var botaoPsClicado = false;
-var tempoAcabou = false;
-
-function unlock_page() {
-    if (tempoAcabou) {
-        play_b()
-        document.getElementById("restoDaPagina").style.display = "block";
-        document.getElementById("imagem").style.display = "none";
-        botaoPsClicado = true;
-        document.getElementById("mensagem").style.display = "none"; // Oculta a mensagem quando o botão é clicado
-    }
-}
-    
-function updateLoop() {
-    let gp = navigator.getGamepads()[0];
-    console.log(current);
-    console.log(gp);
-
-    let controllerType = "";
-    if (gp.id === "Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 09cc)") {
-        controllerType = "Dualshock 4";
-    } else if (gp.id === "Xbox One Wired Controller (STANDARD GAMEPAD Vendor: 045e Product: 02ea)") {
-        controllerType = "Xbox Wireless Controller";
-    }
-    console.log(controllerType);
-
-    switch (true) {
-        case gp.buttons[0].pressed:
-            clickItem(current);
-            break;
-        case gp.buttons[14].pressed:
-        case gp.axes[0] === -1:
-            prevItem(current);
-            play_a();
-            break;
-        case gp.buttons[15].pressed:
-        case gp.axes[0] === 1:
-            nextItem(current);
-            play_a();
-            break;
-        case gp.axes[1] === -1: // Down
-            case gp.buttons[13].pressed:
-            downItem(current);
-            play_a();
-            break;
-        case gp.axes[1] === 1: // Up
-            case gp.buttons[12].pressed:
-            upItem(current);
-            play_a();
-            break;
-        case gp.buttons[16].pressed && tempoAcabou && !botaoPsClicado:
-            unlock_page();
-            break;
-        case gp.buttons[9].pressed:
-        case gp.buttons[8].pressed:
-            hapticFeedback();
-            break;
-        case gp.buttons[5].pressed:
-            jump_last(current);
-            play_a();
-            break;
-        case gp.buttons[4].pressed:
-            jump_first(current);
-            play_a();
-            break;
-        default:
-            break;
-    }
-
-    setTimeout(function () {
-        rAF(updateLoop);
-    }, 130);
-}
-
-//Navigate using keyboard
-
-document.addEventListener("keydown", function (event) {
-    switch (event.code) {
-        case "ArrowUp":
-        case "KeyW":
-            upItem(current);
-            play_a();
-            break;
-        case "ArrowDown":
-        case "KeyS":
-            downItem(current);
-            play_a();
-            break;
-        case "ArrowLeft":
-        case "KeyA":
-            prevItem(current);
-            play_a();
-            break;
-        case "ArrowRight":
-        case "KeyD":
-            nextItem(current);
-            play_a();
-            break;
-        case "Enter":
-        case "Space":
-            clickItem(current);
-            unlock_page();
-            break;
-        case "ShiftLeft":
-            jump_first(current);
-            play_a();
-            break;
-        case "ShiftRight":
-            jump_last(current);
-            play_a();
-            break;
-    }
-});
-
-// Timer para desbloquear botões
-setTimeout(function () {
-    tempoAcabou = true;
-}, 15000);
-
-let contador = 15;
-let timer = setInterval(function () {
-    console.log(contador + " segundos restantes...");
-    contador--;
-    if (contador < 0) {
-        clearInterval(timer);
-        console.log("O tempo acabou")
-    }
-}, 1000);
-
-    // Timer para desbloquear botões
-    setTimeout(function () {
-      tempoAcabou = true;
-      document.getElementById("mensagem").style.display = "block";
-    }, 15000);
-    
-//Notification
-    function showNotification() {
-        const title = "Hello World!";
-        const message = "First Achievement.";
-        const icon = "./assets/img/icon.png";
-
-        const notification = document.createElement("div");
-        notification.classList.add("notification-container");
-
-        const iconContainer = document.createElement("div");
-        iconContainer.classList.add("icon-container");
-        const iconImg = document.createElement("img");
-        iconImg.setAttribute("src", icon);
-        iconContainer.appendChild(iconImg);
-        notification.appendChild(iconContainer);
-
-        const contentContainer = document.createElement("div");
-        contentContainer.classList.add("content-container");
-        const titleElem = document.createElement("h3");
-        titleElem.classList.add("notification-title");
-        titleElem.textContent = title;
-        const messageElem = document.createElement("p");
-        messageElem.classList.add("notification-message");
-        messageElem.textContent = message;
-        contentContainer.appendChild(titleElem);
-        contentContainer.appendChild(messageElem);
-        notification.appendChild(contentContainer);
-
-        document.body.appendChild(notification);
-        play_d();
-
-        setTimeout(() => {
-            notification.classList.add("slide-in");
-            setTimeout(() => {
-                notification.classList.remove("slide-in");
-                notification.classList.add("slide-out");
-                setTimeout(() => {
-                    notification.remove();
-                }, 8000);
-            }, 3000);
-        }, 100);
-    }
-    
-const plusButton = document.getElementById('plus');
-
-plusButton.addEventListener('click', function() {
-  showNotification();
-});
-
-
-		// Assign handleMouse to mouse movement events
-		// document.onmousemove = handleMouse;
-
-		 $(window).scroll(function(){
-	        if ($(this).scrollTop() > 10) {
-	            $('header').css("background-color","rgba(34,123,165,.8)");
-	        } else {
-	            $('header').css("background-color","rgba(255,255,255,0)");
-	        }
-	    });
-	});
-
-	var time = 0;
-
-function timeout() {
-    setTimeout(function () {
-        if (time === 0) {
-            $("#textInfo").text("God of War Ragnarok now available");
-            $("#textInfo").addClass("animated slideInDown");
-            time++;
-        } else if (time === 1) {
-            $("#textInfo").text("The Last of Us Part II new update");
-            $("#textInfo").addClass("animated slideInDown");
-            time++;
-        } else if (time === 2) {
-            $("#textInfo").text("Ghosts'n Goblins demo available now");
-            $("#textInfo").addClass("animated slideInDown");
-            time = 0;
-        }
-
-        setTimeout(function () {
-            $("#textInfo").removeClass("animated slideInDown");
-        }, 1000);
-        timeout();
-    }, 4000);
-}
-
-
-
-	$(".squareGame").hover(
-		function(){
-			$(this).find('.gameText').show();
-			$(this).find('.gameTitle').show();
-			$(this).find('#store').show();
-		},
-		function(){
-			$(this).find('.gameText').hide();
-			$(this).find('.gameTitle').hide();
-			$(this).find('#store').hide();
-		}
-	);
-
-// Melhoria para o focus nos jogos
-document.getElementById("games").addEventListener("focusin", function (event) {
-  const target = event.target;
-
-  if (target.classList.contains("imgGame")) {
-    const gameText = target.nextElementSibling;
-    gameText.style.display = "block";
-    const gameTitle = target.nextElementSibling.nextElementSibling;
-    gameTitle.style.display = "block";
-    target.style.opacity = "1";
-  }
-});
-
-document.getElementById("games").addEventListener("focusout", function (event) {
-  const target = event.target;
-
-  if (target.classList.contains("imgGame")) {
-    const gameText = target.nextElementSibling;
-    gameText.style.display = "none";
-    const gameTitle = target.nextElementSibling.nextElementSibling;
-    gameTitle.style.display = "none";
-    target.style.opacity = "1";
-  }
-});
-
-// Melhoria na exibição das imagens dos jogos
-$(".squareGame").hover(
-  function () {
-    $(this).find('.gameText').show();
-    $(this).find('.gameTitle').show();
-    $(this).find('#store').show();
-    $(this).find('.imgGame').css("opacity", "1"); // Exibe a imagem imediatamente
-  },
-  function () {
-    $(this).find('.gameText').hide();
-    $(this).find('.gameTitle').hide();
-    $(this).find('#store').hide();
-    $(this).find('.imgGame').css("opacity", "1"); // Define a opacidade original da imagem
-  }
-);
+  updateClock();
+  window.setInterval(updateClock, 15000);
+  if (window.requestAnimationFrame) window.requestAnimationFrame(pollGamepad);
+})();
