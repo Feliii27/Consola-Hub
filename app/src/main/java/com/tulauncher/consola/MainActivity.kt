@@ -1,7 +1,12 @@
-package com.tulauncher.consola
+﻿package com.tulauncher.consola
 
 import android.app.Activity
 import android.app.AlertDialog
+import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import android.bluetooth.BluetoothAdapter
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -39,7 +44,7 @@ import javax.crypto.Mac
 import javax.crypto.SecretKey
 import kotlin.concurrent.thread
 
-class MainActivity : Activity() {
+class MainActivity : ComponentActivity() {
     private lateinit var webView: WebView
     private val prefs by lazy { getSharedPreferences("consolahub", Context.MODE_PRIVATE) }
     private var receiverRegistered = false
@@ -64,14 +69,19 @@ class MainActivity : Activity() {
         }
     }
 
-    @Suppress("DEPRECATION")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.setBackgroundDrawableResource(android.R.color.black)
-        window.decorView.systemUiVisibility =
-            android.view.View.SYSTEM_UI_FLAG_FULLSCREEN or
-                android.view.View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
-                android.view.View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            window.attributes = window.attributes.apply {
+                layoutInDisplayCutoutMode = android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            }
+        }
+        WindowInsetsControllerCompat(window, window.decorView).apply {
+            hide(WindowInsetsCompat.Type.systemBars())
+            systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        }
 
         webView = WebView(this)
         webView.setBackgroundColor(android.graphics.Color.BLACK)
@@ -81,6 +91,9 @@ class MainActivity : Activity() {
         webView.settings.allowContentAccess = true
         webView.settings.allowFileAccessFromFileURLs = false
         webView.settings.allowUniversalAccessFromFileURLs = false
+        webView.settings.cacheMode = android.webkit.WebSettings.LOAD_NO_CACHE
+        webView.isLongClickable = false
+        webView.setOnLongClickListener { true }
         webView.webViewClient = WebViewClient()
         webView.webChromeClient = object : WebChromeClient() {
             override fun onConsoleMessage(message: android.webkit.ConsoleMessage): Boolean {
@@ -90,6 +103,21 @@ class MainActivity : Activity() {
         }
         webView.addJavascriptInterface(AndroidBridge(), "AndroidLauncher")
         setContentView(webView)
+        val packageInfo = packageManager.getPackageInfo(packageName, 0)
+        @Suppress("DEPRECATION") val installedVersionCode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) packageInfo.longVersionCode else packageInfo.versionCode.toLong()
+        val versionStamp = "$installedVersionCode:${packageInfo.versionName}"
+        if (prefs.getString("web_version_stamp", null) != versionStamp) {
+            webView.clearCache(true)
+            prefs.edit().putString("web_version_stamp", versionStamp).apply()
+        }
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (!::webView.isInitialized) return
+                webView.evaluateJavascript("window.P54Navigation ? window.P54Navigation.back() : false") { handled ->
+                    if (handled != "true" && !isFinishing && exitDialog?.isShowing != true) showExitDialog()
+                }
+            }
+        })
         publishGamepads()
         webView.loadUrl("file:///android_asset/index.html")
     }
@@ -121,7 +149,7 @@ class MainActivity : Activity() {
         super.onStop()
     }
 
-    override fun onResume() { super.onResume(); if (::webView.isInitialized) { webView.onResume(); AndroidBridge().refreshApps() } }
+    override fun onResume() { super.onResume(); if (::webView.isInitialized) { webView.onResume(); publishGamepads(); webView.post { webView.evaluateJavascript("window.P54NativeResume && window.P54NativeResume()", null) }; AndroidBridge().refreshApps() } }
     override fun onPause() { if (::webView.isInitialized) webView.onPause(); super.onPause() }
 
     override fun onDestroy() {
@@ -165,24 +193,7 @@ class MainActivity : Activity() {
         if (::webView.isInitialized) webView.post { webView.evaluateJavascript(js, null) }
     }
 
-    @Suppress("DEPRECATION")
-    override fun onBackPressed() {
-        if (!::webView.isInitialized) { super.onBackPressed(); return }
-        webView.evaluateJavascript("window.ConsolaHubNavigation ? window.ConsolaHubNavigation.back() : false") { result ->
-            if (result != "true" && webView.canGoBack()) { webView.goBack() }
-            else if (result != "true" && !isFinishing && exitDialog?.isShowing != true) {
-                runOnUiThread {
-                    exitDialog = AlertDialog.Builder(this)
-                        .setTitle("Salir de P54")
-                        .setMessage("¿Querés cerrar la aplicación?")
-                        .setNegativeButton("Cancelar", null)
-                        .setPositiveButton("Salir") { _, _ -> finish() }
-                        .create()
-                    exitDialog?.show()
-                }
-            }
-        }
-    }
+    private fun showExitDialog() { runOnUiThread { if (isFinishing || exitDialog?.isShowing == true) return@runOnUiThread; exitDialog = AlertDialog.Builder(this).setTitle("P54").setMessage("¿Querés salir o dejar la consola en modo reposo?").setNegativeButton("Cancelar", null).setNeutralButton("Modo reposo") { _, _ -> webView.evaluateJavascript("window.P54Navigation && window.P54Navigation.sleep()", null) }.setPositiveButton("Salir") { _, _ -> finish() }.create(); exitDialog?.show() } }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val source = (event.source and InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD ||
@@ -310,7 +321,7 @@ class MainActivity : Activity() {
         }
 
         @JavascriptInterface fun pickImage(target: String): Boolean {
-            if (target != "avatar" && target != "wallpaper") return false
+            if (target != "avatar") return false
             runOnUiThread {
                 try {
                     pendingImageTarget = target
@@ -408,7 +419,8 @@ class MainActivity : Activity() {
             val isSystemApp =
                 (appInfo.flags and ApplicationInfo.FLAG_SYSTEM) != 0 ||
                     (appInfo.flags and ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) != 0
-            if (isSystemApp || EXCLUDED_PACKAGE_PREFIXES.any(id::startsWith)) continue
+            val allowlistedMedia = id in ALLOWLISTED_MEDIA_PACKAGES
+            if (id == packageName || (!allowlistedMedia && (isSystemApp || EXCLUDED_PACKAGE_PREFIXES.any(id::startsWith)))) continue
             if (unique.containsKey(id)) continue
             val name = item.loadLabel(packageManager).toString().trim()
             if (name.isBlank()) continue
@@ -443,12 +455,11 @@ class MainActivity : Activity() {
     }
 
     private fun iconData(drawable: android.graphics.drawable.Drawable): String {
-        val width = drawable.intrinsicWidth.takeIf { it > 0 }?.coerceAtMost(96) ?: 96
-        val height = drawable.intrinsicHeight.takeIf { it > 0 }?.coerceAtMost(96) ?: 96
-        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val size = 256
+        val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val old = Rect(drawable.bounds)
         try {
-            drawable.setBounds(0, 0, width, height)
+            drawable.setBounds(0, 0, size, size)
             drawable.draw(Canvas(bitmap))
             val out = ByteArrayOutputStream()
             bitmap.compress(Bitmap.CompressFormat.PNG, 90, out)
@@ -473,6 +484,7 @@ class MainActivity : Activity() {
         .put("avatar", "").put("wallpaper", "")).toString()
 
     companion object {
+        private val ALLOWLISTED_MEDIA_PACKAGES = setOf("com.google.android.youtube", "com.google.android.apps.youtube.music", "com.spotify.music", "com.netflix.mediaclient", "com.amazon.avod.thirdpartyclient", "com.disney.disneyplus", "com.wbd.stream", "com.hbo.hbonow")
         private const val IMAGE_REQUEST = 4052
         private const val KEY_PROFILES = "profiles_json"
         private const val KEY_ACTIVE_PROFILE = "active_profile"
@@ -493,3 +505,4 @@ class MainActivity : Activity() {
         )
     }
 }
+

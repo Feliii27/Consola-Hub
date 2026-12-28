@@ -1,12 +1,13 @@
-(function () {
+﻿(function () {
   "use strict";
   const native = window.AndroidLauncher;
   const excluded = ["com.google.android.", "com.android.", "com.motorola.", "com.tulauncher.consola"];
   const categories = new Set(["juegos", "musica", "entretenimiento"]);
+  const mediaAllowlist = new Set(["com.google.android.youtube", "com.google.android.apps.youtube.music", "com.spotify.music", "com.netflix.mediaclient", "com.amazon.avod.thirdpartyclient", "com.disney.disneyplus", "com.wbd.stream", "com.hbo.hbonow"]);
   function filterApps(items) {
     const found = new Map();
     (Array.isArray(items) ? items : []).forEach(item => {
-      if (!item || typeof item.id !== "string" || !item.id || excluded.some(prefix => item.id.startsWith(prefix))) return;
+      if (!item || typeof item.id !== "string" || !item.id || item.id.startsWith("com.tulauncher.consola") || (!mediaAllowlist.has(item.id) && excluded.some(prefix => item.id.startsWith(prefix)))) return;
       if (typeof item.nombre !== "string" || !item.nombre.trim() || !categories.has(item.categoria)) return;
       if (!found.has(item.id)) found.set(item.id, { id: item.id, nombre: item.nombre.trim(), icono: typeof item.icono === "string" ? item.icono : "", categoria: item.categoria });
     });
