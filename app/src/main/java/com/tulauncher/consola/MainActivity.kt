@@ -323,6 +323,18 @@ class MainActivity : Activity() {
                 .toString()
         }
 
+        @JavascriptInterface fun requestExit() {
+            runOnUiThread {
+                if (isFinishing || exitDialog?.isShowing == true) return@runOnUiThread
+                exitDialog = AlertDialog.Builder(this@MainActivity)
+                    .setTitle("Salir de ConsolaHub")
+                    .setMessage("¿Querés cerrar la aplicación?")
+                    .setNegativeButton("Cancelar", null)
+                    .setPositiveButton("Salir") { _, _ -> finish() }
+                    .create()
+                exitDialog?.show()
+            }
+        }
         @JavascriptInterface fun shareLocal(text: String): Boolean {
             if (text.isBlank() || text.length > 1000) return false
             return try {
@@ -339,8 +351,18 @@ class MainActivity : Activity() {
         val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
         val unique = LinkedHashMap<String, android.content.pm.ResolveInfo>()
         for (item in packageManager.queryIntentActivities(intent, 0)) {
-            val id = item.activityInfo?.packageName ?: continue
-            if (id != packageName && !unique.containsKey(id)) unique[id] = item
+            val activity = item.activityInfo ?: continue
+            val appInfo = activity.applicationInfo ?: continue
+            val id = activity.packageName
+            val isSystemApp =
+                (appInfo.flags and ApplicationInfo.FLAG_SYSTEM) != 0 ||
+                    (appInfo.flags and ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) != 0
+            if (isSystemApp || EXCLUDED_PACKAGE_PREFIXES.any(id::startsWith)) continue
+            if (unique.containsKey(id)) continue
+            val name = item.loadLabel(packageManager).toString().trim()
+            if (name.isBlank()) continue
+            if (category(appInfo, name) !in VISIBLE_CATEGORIES) continue
+            unique[id] = item
         }
         val sorted = unique.values.map { item ->
             val name = item.loadLabel(packageManager).toString()
@@ -355,7 +377,13 @@ class MainActivity : Activity() {
     }
 
     private fun category(info: ApplicationInfo, name: String): String {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && info.category == ApplicationInfo.CATEGORY_GAME) return "juegos"
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            when (info.category) {
+                ApplicationInfo.CATEGORY_GAME -> return "juegos"
+                ApplicationInfo.CATEGORY_AUDIO -> return "musica"
+                ApplicationInfo.CATEGORY_VIDEO -> return "entretenimiento"
+            }
+        }
         val value = (info.packageName + " " + name).lowercase(java.util.Locale.ROOT)
         if (listOf("spotify", "youtube music", "youtubemusic", "deezer", "tidal", "soundcloud", "music").any(value::contains)) return "musica"
         if (listOf("netflix", "prime video", "primevideo", "disney", "max", "hbo", "hulu", "crunchyroll", "twitch", "youtube").any(value::contains)) return "entretenimiento"
@@ -398,6 +426,13 @@ class MainActivity : Activity() {
         private const val KEY_PROFILES = "profiles_json"
         private const val KEY_ACTIVE_PROFILE = "active_profile"
         private val PACKAGE_ACTIONS = setOf(Intent.ACTION_PACKAGE_ADDED, Intent.ACTION_PACKAGE_REMOVED, Intent.ACTION_PACKAGE_CHANGED, Intent.ACTION_PACKAGE_REPLACED)
+        private val EXCLUDED_PACKAGE_PREFIXES = listOf(
+            "com.google.android.",
+            "com.android.",
+            "com.motorola.",
+            "com.tulauncher.consola"
+        )
+        private val VISIBLE_CATEGORIES = setOf("juegos", "musica", "entretenimiento")
         private val GAMEPAD_KEYS = setOf(
             KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BUTTON_X, KeyEvent.KEYCODE_BUTTON_Y,
             KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1, KeyEvent.KEYCODE_BUTTON_L2, KeyEvent.KEYCODE_BUTTON_R2,
