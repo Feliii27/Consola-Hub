@@ -1,20 +1,13 @@
-﻿package com.tulauncher.consola
+package com.tulauncher.consola
 
 import android.app.Activity
 import android.app.AlertDialog
-import androidx.activity.ComponentActivity
-import androidx.activity.OnBackPressedCallback
-import androidx.core.view.WindowCompat
-import androidx.core.view.WindowInsetsCompat
-import androidx.core.view.WindowInsetsControllerCompat
 import android.bluetooth.BluetoothAdapter
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ApplicationInfo
-import android.hardware.input.InputManager
-import android.net.Uri
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Rect
@@ -44,44 +37,28 @@ import javax.crypto.Mac
 import javax.crypto.SecretKey
 import kotlin.concurrent.thread
 
-class MainActivity : ComponentActivity() {
+class MainActivity : Activity() {
     private lateinit var webView: WebView
     private val prefs by lazy { getSharedPreferences("consolahub", Context.MODE_PRIVATE) }
     private var receiverRegistered = false
     private var pendingImageTarget: String? = null
     private var exitDialog: AlertDialog? = null
-    private val inputManager by lazy { getSystemService(Context.INPUT_SERVICE) as InputManager }
-    private val inputListener = object : InputManager.InputDeviceListener {
-        override fun onInputDeviceAdded(deviceId: Int) = publishGamepads()
-        override fun onInputDeviceRemoved(deviceId: Int) = publishGamepads()
-        override fun onInputDeviceChanged(deviceId: Int) = publishGamepads()
-    }
 
     private val packageReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             val action = intent?.action ?: return
-            if (action in PACKAGE_ACTIONS) {
-                val pkg = intent.data?.schemeSpecificPart.orEmpty()
-                val event = JSONObject().put("action", action).put("package", pkg).toString()
-                if (::webView.isInitialized && !isDestroyed) webView.post { webView.evaluateJavascript("window.onNativePackageChanged && window.onNativePackageChanged($event)", null) }
-                AndroidBridge().refreshApps()
-            }
+            if (action in PACKAGE_ACTIONS) AndroidBridge().refreshApps()
         }
     }
 
+    @Suppress("DEPRECATION")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.setBackgroundDrawableResource(android.R.color.black)
-        WindowCompat.setDecorFitsSystemWindows(window, false)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            window.attributes = window.attributes.apply {
-                layoutInDisplayCutoutMode = android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
-            }
-        }
-        WindowInsetsControllerCompat(window, window.decorView).apply {
-            hide(WindowInsetsCompat.Type.systemBars())
-            systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-        }
+        window.decorView.systemUiVisibility =
+            android.view.View.SYSTEM_UI_FLAG_FULLSCREEN or
+                android.view.View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
+                android.view.View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
 
         webView = WebView(this)
         webView.setBackgroundColor(android.graphics.Color.BLACK)
@@ -91,9 +68,6 @@ class MainActivity : ComponentActivity() {
         webView.settings.allowContentAccess = true
         webView.settings.allowFileAccessFromFileURLs = false
         webView.settings.allowUniversalAccessFromFileURLs = false
-        webView.settings.cacheMode = android.webkit.WebSettings.LOAD_NO_CACHE
-        webView.isLongClickable = false
-        webView.setOnLongClickListener { true }
         webView.webViewClient = WebViewClient()
         webView.webChromeClient = object : WebChromeClient() {
             override fun onConsoleMessage(message: android.webkit.ConsoleMessage): Boolean {
@@ -103,22 +77,6 @@ class MainActivity : ComponentActivity() {
         }
         webView.addJavascriptInterface(AndroidBridge(), "AndroidLauncher")
         setContentView(webView)
-        val packageInfo = packageManager.getPackageInfo(packageName, 0)
-        @Suppress("DEPRECATION") val installedVersionCode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) packageInfo.longVersionCode else packageInfo.versionCode.toLong()
-        val versionStamp = "$installedVersionCode:${packageInfo.versionName}"
-        if (prefs.getString("web_version_stamp", null) != versionStamp) {
-            webView.clearCache(true)
-            prefs.edit().putString("web_version_stamp", versionStamp).apply()
-        }
-        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
-            override fun handleOnBackPressed() {
-                if (!::webView.isInitialized) return
-                webView.evaluateJavascript("window.P54Navigation ? window.P54Navigation.back() : false") { handled ->
-                    if (handled != "true" && !isFinishing && exitDialog?.isShowing != true) showExitDialog()
-                }
-            }
-        })
-        publishGamepads()
         webView.loadUrl("file:///android_asset/index.html")
     }
 
@@ -136,12 +94,9 @@ class MainActivity : ComponentActivity() {
             registerReceiver(packageReceiver, filter)
         }
         receiverRegistered = true
-        inputManager.registerInputDeviceListener(inputListener, null)
-        publishGamepads()
     }
 
     override fun onStop() {
-        inputManager.unregisterInputDeviceListener(inputListener)
         if (receiverRegistered) {
             unregisterReceiver(packageReceiver)
             receiverRegistered = false
@@ -149,7 +104,7 @@ class MainActivity : ComponentActivity() {
         super.onStop()
     }
 
-    override fun onResume() { super.onResume(); if (::webView.isInitialized) { webView.onResume(); publishGamepads(); webView.post { webView.evaluateJavascript("window.P54NativeResume && window.P54NativeResume()", null) }; AndroidBridge().refreshApps() } }
+    override fun onResume() { super.onResume(); if (::webView.isInitialized) { webView.onResume(); AndroidBridge().refreshApps() } }
     override fun onPause() { if (::webView.isInitialized) webView.onPause(); super.onPause() }
 
     override fun onDestroy() {
@@ -163,18 +118,6 @@ class MainActivity : ComponentActivity() {
     }
 
     @Suppress("DEPRECATION")
-    private fun publishGamepads() {
-        if (!::webView.isInitialized) return
-        val devices = JSONArray()
-        InputDevice.getDeviceIds().forEach { id ->
-            val device = InputDevice.getDevice(id) ?: return@forEach
-            if ((device.sources and InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD || (device.sources and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK) {
-                devices.put(JSONObject().put("id", device.id).put("name", device.name).put("vendorId", device.vendorId).put("productId", device.productId))
-            }
-        }
-        val json = devices.toString()
-        webView.post { webView.evaluateJavascript("window.onNativeGamepadState && window.onNativeGamepadState($json)", null) }
-    }
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode != IMAGE_REQUEST) return
@@ -193,7 +136,24 @@ class MainActivity : ComponentActivity() {
         if (::webView.isInitialized) webView.post { webView.evaluateJavascript(js, null) }
     }
 
-    private fun showExitDialog() { runOnUiThread { if (isFinishing || exitDialog?.isShowing == true) return@runOnUiThread; exitDialog = AlertDialog.Builder(this).setTitle("P54").setMessage("¿Querés salir o dejar la consola en modo reposo?").setNegativeButton("Cancelar", null).setNeutralButton("Modo reposo") { _, _ -> webView.evaluateJavascript("window.P54Navigation && window.P54Navigation.sleep()", null) }.setPositiveButton("Salir") { _, _ -> finish() }.create(); exitDialog?.show() } }
+    @Suppress("DEPRECATION")
+    override fun onBackPressed() {
+        if (!::webView.isInitialized) { super.onBackPressed(); return }
+        webView.evaluateJavascript("window.ConsolaHubNavigation ? window.ConsolaHubNavigation.back() : false") { result ->
+            if (result != "true" && webView.canGoBack()) { webView.goBack() }
+            else if (result != "true" && !isFinishing && exitDialog?.isShowing != true) {
+                runOnUiThread {
+                    exitDialog = AlertDialog.Builder(this)
+                        .setTitle("Salir de ConsolaHub")
+                        .setMessage("¿Querés cerrar la aplicación?")
+                        .setNegativeButton("Cancelar", null)
+                        .setPositiveButton("Salir") { _, _ -> finish() }
+                        .create()
+                    exitDialog?.show()
+                }
+            }
+        }
+    }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val source = (event.source and InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD ||
@@ -213,15 +173,9 @@ class MainActivity : ComponentActivity() {
         if (source && ::webView.isInitialized && event.action == MotionEvent.ACTION_MOVE) {
             val x = event.getAxisValue(MotionEvent.AXIS_X).toDouble()
             val y = event.getAxisValue(MotionEvent.AXIS_Y).toDouble()
-            val z = event.getAxisValue(MotionEvent.AXIS_Z).toDouble()
-            val rz = event.getAxisValue(MotionEvent.AXIS_RZ).toDouble()
-            val rx = event.getAxisValue(MotionEvent.AXIS_RX).toDouble()
-            val ry = event.getAxisValue(MotionEvent.AXIS_RY).toDouble()
             val hx = event.getAxisValue(MotionEvent.AXIS_HAT_X).toDouble()
             val hy = event.getAxisValue(MotionEvent.AXIS_HAT_Y).toDouble()
-            val lt = event.getAxisValue(MotionEvent.AXIS_LTRIGGER).toDouble()
-            val rt = event.getAxisValue(MotionEvent.AXIS_RTRIGGER).toDouble()
-            webView.post { webView.evaluateJavascript("window.ConsolaHubInput && window.ConsolaHubInput.axes($x,$y,$z,$rz,$rx,$ry,$hx,$hy,$lt,$rt)", null) }
+            webView.post { webView.evaluateJavascript("window.ConsolaHubInput && window.ConsolaHubInput.axes($x,$y,$hx,$hy)", null) }
             return true
         }
         return super.dispatchGenericMotionEvent(event)
@@ -233,7 +187,7 @@ class MainActivity : ComponentActivity() {
                 val data = try { queryApps().toString() } catch (e: Exception) {
                     Log.e("ConsolaHub", "No se pudo consultar la biblioteca", e); "[]"
                 }
-                if (::webView.isInitialized && !isDestroyed) webView.post { webView.evaluateJavascript("window.onNativeApps && window.onNativeApps($data)", null) }
+                if (::webView.isInitialized) webView.post { webView.evaluateJavascript("window.onNativeApps && window.onNativeApps($data)", null) }
             }
         }
 
@@ -321,7 +275,7 @@ class MainActivity : ComponentActivity() {
         }
 
         @JavascriptInterface fun pickImage(target: String): Boolean {
-            if (target != "avatar") return false
+            if (target != "avatar" && target != "wallpaper") return false
             runOnUiThread {
                 try {
                     pendingImageTarget = target
@@ -362,34 +316,18 @@ class MainActivity : ComponentActivity() {
         @JavascriptInterface fun getDeviceInfo(): String {
             val version = try { packageManager.getPackageInfo(packageName, 0).versionName ?: "desconocida" } catch (_: Exception) { "desconocida" }
             return JSONObject()
-                .put("app", "P54 " + version)
+                .put("app", "ConsolaHub " + version)
                 .put("android", Build.VERSION.RELEASE ?: "desconocida")
                 .put("sdk", Build.VERSION.SDK_INT)
                 .put("device", (Build.MANUFACTURER + " " + Build.MODEL).trim())
                 .toString()
         }
 
-        @JavascriptInterface fun getBatteryInfo(): String {
-            val battery = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED)) ?: return "{}"
-            val level = battery.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, -1)
-            val scale = battery.getIntExtra(android.os.BatteryManager.EXTRA_SCALE, -1)
-            val percent = if (level >= 0 && scale > 0) level * 100 / scale else -1
-            val status = battery.getIntExtra(android.os.BatteryManager.EXTRA_STATUS, -1)
-            return JSONObject().put("level", percent).put("charging", status == android.os.BatteryManager.BATTERY_STATUS_CHARGING || status == android.os.BatteryManager.BATTERY_STATUS_FULL).toString()
-        }
-        @JavascriptInterface fun openAppDetails(packageId: String): Boolean {
-            if (packageId.isBlank() || packageId.length > 255) return false
-            return try { runOnUiThread { startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + packageId))) }; true } catch (_: Exception) { false }
-        }
-        @JavascriptInterface fun openStore(category: String): Boolean {
-            val query = when (category) { "juegos" -> "juegos"; "musica" -> "música"; "entretenimiento" -> "entretenimiento"; else -> return false }
-            return try { runOnUiThread { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("market://search?q=" + Uri.encode(query)))) }; true } catch (_: Exception) { false }
-        }
         @JavascriptInterface fun requestExit() {
             runOnUiThread {
                 if (isFinishing || exitDialog?.isShowing == true) return@runOnUiThread
                 exitDialog = AlertDialog.Builder(this@MainActivity)
-                    .setTitle("Salir de P54")
+                    .setTitle("Salir de ConsolaHub")
                     .setMessage("¿Querés cerrar la aplicación?")
                     .setNegativeButton("Cancelar", null)
                     .setPositiveButton("Salir") { _, _ -> finish() }
@@ -402,7 +340,7 @@ class MainActivity : ComponentActivity() {
             return try {
                 runOnUiThread {
                     val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
-                    startActivity(Intent.createChooser(send, "Compartir desde P54"))
+                    startActivity(Intent.createChooser(send, "Compartir desde ConsolaHub"))
                 }
                 true
             } catch (_: Exception) { false }
@@ -419,8 +357,7 @@ class MainActivity : ComponentActivity() {
             val isSystemApp =
                 (appInfo.flags and ApplicationInfo.FLAG_SYSTEM) != 0 ||
                     (appInfo.flags and ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) != 0
-            val allowlistedMedia = id in ALLOWLISTED_MEDIA_PACKAGES
-            if (id == packageName || (!allowlistedMedia && (isSystemApp || EXCLUDED_PACKAGE_PREFIXES.any(id::startsWith)))) continue
+            if (isSystemApp || EXCLUDED_PACKAGE_PREFIXES.any(id::startsWith)) continue
             if (unique.containsKey(id)) continue
             val name = item.loadLabel(packageManager).toString().trim()
             if (name.isBlank()) continue
@@ -455,11 +392,12 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun iconData(drawable: android.graphics.drawable.Drawable): String {
-        val size = 256
-        val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val width = drawable.intrinsicWidth.takeIf { it > 0 }?.coerceAtMost(96) ?: 96
+        val height = drawable.intrinsicHeight.takeIf { it > 0 }?.coerceAtMost(96) ?: 96
+        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         val old = Rect(drawable.bounds)
         try {
-            drawable.setBounds(0, 0, size, size)
+            drawable.setBounds(0, 0, width, height)
             drawable.draw(Canvas(bitmap))
             val out = ByteArrayOutputStream()
             bitmap.compress(Bitmap.CompressFormat.PNG, 90, out)
@@ -484,11 +422,10 @@ class MainActivity : ComponentActivity() {
         .put("avatar", "").put("wallpaper", "")).toString()
 
     companion object {
-        private val ALLOWLISTED_MEDIA_PACKAGES = setOf("com.google.android.youtube", "com.google.android.apps.youtube.music", "com.spotify.music", "com.netflix.mediaclient", "com.amazon.avod.thirdpartyclient", "com.disney.disneyplus", "com.wbd.stream", "com.hbo.hbonow")
         private const val IMAGE_REQUEST = 4052
         private const val KEY_PROFILES = "profiles_json"
         private const val KEY_ACTIVE_PROFILE = "active_profile"
-        private val PACKAGE_ACTIONS = setOf(Intent.ACTION_PACKAGE_ADDED, Intent.ACTION_PACKAGE_REMOVED, Intent.ACTION_PACKAGE_CHANGED, Intent.ACTION_PACKAGE_REPLACED, Intent.ACTION_PACKAGE_FULLY_REMOVED)
+        private val PACKAGE_ACTIONS = setOf(Intent.ACTION_PACKAGE_ADDED, Intent.ACTION_PACKAGE_REMOVED, Intent.ACTION_PACKAGE_CHANGED, Intent.ACTION_PACKAGE_REPLACED)
         private val EXCLUDED_PACKAGE_PREFIXES = listOf(
             "com.google.android.",
             "com.android.",
@@ -505,4 +442,3 @@ class MainActivity : ComponentActivity() {
         )
     }
 }
-
