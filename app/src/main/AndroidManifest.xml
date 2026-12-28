@@ -9,11 +9,11 @@
             <category android:name="android.intent.category.LAUNCHER" />
         </intent>
     </queries>
-    <application android:label="ConsolaHub" android:icon="@drawable/ic_consolahub"
+    <application android:label="@string/app_name" android:icon="@drawable/ic_consolahub"
         android:theme="@android:style/Theme.Material.Light.NoActionBar"
         android:usesCleartextTraffic="false" android:supportsRtl="true">
         <activity android:name=".MainActivity" android:configChanges="orientation|screenSize|keyboardHidden"
-            android:exported="true" android:screenOrientation="unspecified">
+            android:exported="true" android:screenOrientation="sensorLandscape">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

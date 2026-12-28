@@ -8,6 +8,8 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ApplicationInfo
+import android.hardware.input.InputManager
+import android.net.Uri
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Rect
@@ -43,11 +45,22 @@ class MainActivity : Activity() {
     private var receiverRegistered = false
     private var pendingImageTarget: String? = null
     private var exitDialog: AlertDialog? = null
+    private val inputManager by lazy { getSystemService(Context.INPUT_SERVICE) as InputManager }
+    private val inputListener = object : InputManager.InputDeviceListener {
+        override fun onInputDeviceAdded(deviceId: Int) = publishGamepads()
+        override fun onInputDeviceRemoved(deviceId: Int) = publishGamepads()
+        override fun onInputDeviceChanged(deviceId: Int) = publishGamepads()
+    }
 
     private val packageReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             val action = intent?.action ?: return
-            if (action in PACKAGE_ACTIONS) AndroidBridge().refreshApps()
+            if (action in PACKAGE_ACTIONS) {
+                val pkg = intent.data?.schemeSpecificPart.orEmpty()
+                val event = JSONObject().put("action", action).put("package", pkg).toString()
+                if (::webView.isInitialized && !isDestroyed) webView.post { webView.evaluateJavascript("window.onNativePackageChanged && window.onNativePackageChanged($event)", null) }
+                AndroidBridge().refreshApps()
+            }
         }
     }
 
@@ -77,6 +90,7 @@ class MainActivity : Activity() {
         }
         webView.addJavascriptInterface(AndroidBridge(), "AndroidLauncher")
         setContentView(webView)
+        publishGamepads()
         webView.loadUrl("file:///android_asset/index.html")
     }
 
@@ -94,9 +108,12 @@ class MainActivity : Activity() {
             registerReceiver(packageReceiver, filter)
         }
         receiverRegistered = true
+        inputManager.registerInputDeviceListener(inputListener, null)
+        publishGamepads()
     }
 
     override fun onStop() {
+        inputManager.unregisterInputDeviceListener(inputListener)
         if (receiverRegistered) {
             unregisterReceiver(packageReceiver)
             receiverRegistered = false
@@ -118,6 +135,18 @@ class MainActivity : Activity() {
     }
 
     @Suppress("DEPRECATION")
+    private fun publishGamepads() {
+        if (!::webView.isInitialized) return
+        val devices = JSONArray()
+        InputDevice.getDeviceIds().forEach { id ->
+            val device = InputDevice.getDevice(id) ?: return@forEach
+            if ((device.sources and InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD || (device.sources and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK) {
+                devices.put(JSONObject().put("id", device.id).put("name", device.name).put("vendorId", device.vendorId).put("productId", device.productId))
+            }
+        }
+        val json = devices.toString()
+        webView.post { webView.evaluateJavascript("window.onNativeGamepadState && window.onNativeGamepadState($json)", null) }
+    }
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode != IMAGE_REQUEST) return
@@ -144,7 +173,7 @@ class MainActivity : Activity() {
             else if (result != "true" && !isFinishing && exitDialog?.isShowing != true) {
                 runOnUiThread {
                     exitDialog = AlertDialog.Builder(this)
-                        .setTitle("Salir de ConsolaHub")
+                        .setTitle("Salir de P54")
                         .setMessage("¿Querés cerrar la aplicación?")
                         .setNegativeButton("Cancelar", null)
                         .setPositiveButton("Salir") { _, _ -> finish() }
@@ -173,9 +202,15 @@ class MainActivity : Activity() {
         if (source && ::webView.isInitialized && event.action == MotionEvent.ACTION_MOVE) {
             val x = event.getAxisValue(MotionEvent.AXIS_X).toDouble()
             val y = event.getAxisValue(MotionEvent.AXIS_Y).toDouble()
+            val z = event.getAxisValue(MotionEvent.AXIS_Z).toDouble()
+            val rz = event.getAxisValue(MotionEvent.AXIS_RZ).toDouble()
+            val rx = event.getAxisValue(MotionEvent.AXIS_RX).toDouble()
+            val ry = event.getAxisValue(MotionEvent.AXIS_RY).toDouble()
             val hx = event.getAxisValue(MotionEvent.AXIS_HAT_X).toDouble()
             val hy = event.getAxisValue(MotionEvent.AXIS_HAT_Y).toDouble()
-            webView.post { webView.evaluateJavascript("window.ConsolaHubInput && window.ConsolaHubInput.axes($x,$y,$hx,$hy)", null) }
+            val lt = event.getAxisValue(MotionEvent.AXIS_LTRIGGER).toDouble()
+            val rt = event.getAxisValue(MotionEvent.AXIS_RTRIGGER).toDouble()
+            webView.post { webView.evaluateJavascript("window.ConsolaHubInput && window.ConsolaHubInput.axes($x,$y,$z,$rz,$rx,$ry,$hx,$hy,$lt,$rt)", null) }
             return true
         }
         return super.dispatchGenericMotionEvent(event)
@@ -187,7 +222,7 @@ class MainActivity : Activity() {
                 val data = try { queryApps().toString() } catch (e: Exception) {
                     Log.e("ConsolaHub", "No se pudo consultar la biblioteca", e); "[]"
                 }
-                if (::webView.isInitialized) webView.post { webView.evaluateJavascript("window.onNativeApps && window.onNativeApps($data)", null) }
+                if (::webView.isInitialized && !isDestroyed) webView.post { webView.evaluateJavascript("window.onNativeApps && window.onNativeApps($data)", null) }
             }
         }
 
@@ -316,18 +351,34 @@ class MainActivity : Activity() {
         @JavascriptInterface fun getDeviceInfo(): String {
             val version = try { packageManager.getPackageInfo(packageName, 0).versionName ?: "desconocida" } catch (_: Exception) { "desconocida" }
             return JSONObject()
-                .put("app", "ConsolaHub " + version)
+                .put("app", "P54 " + version)
                 .put("android", Build.VERSION.RELEASE ?: "desconocida")
                 .put("sdk", Build.VERSION.SDK_INT)
                 .put("device", (Build.MANUFACTURER + " " + Build.MODEL).trim())
                 .toString()
         }
 
+        @JavascriptInterface fun getBatteryInfo(): String {
+            val battery = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED)) ?: return "{}"
+            val level = battery.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, -1)
+            val scale = battery.getIntExtra(android.os.BatteryManager.EXTRA_SCALE, -1)
+            val percent = if (level >= 0 && scale > 0) level * 100 / scale else -1
+            val status = battery.getIntExtra(android.os.BatteryManager.EXTRA_STATUS, -1)
+            return JSONObject().put("level", percent).put("charging", status == android.os.BatteryManager.BATTERY_STATUS_CHARGING || status == android.os.BatteryManager.BATTERY_STATUS_FULL).toString()
+        }
+        @JavascriptInterface fun openAppDetails(packageId: String): Boolean {
+            if (packageId.isBlank() || packageId.length > 255) return false
+            return try { runOnUiThread { startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + packageId))) }; true } catch (_: Exception) { false }
+        }
+        @JavascriptInterface fun openStore(category: String): Boolean {
+            val query = when (category) { "juegos" -> "juegos"; "musica" -> "música"; "entretenimiento" -> "entretenimiento"; else -> return false }
+            return try { runOnUiThread { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("market://search?q=" + Uri.encode(query)))) }; true } catch (_: Exception) { false }
+        }
         @JavascriptInterface fun requestExit() {
             runOnUiThread {
                 if (isFinishing || exitDialog?.isShowing == true) return@runOnUiThread
                 exitDialog = AlertDialog.Builder(this@MainActivity)
-                    .setTitle("Salir de ConsolaHub")
+                    .setTitle("Salir de P54")
                     .setMessage("¿Querés cerrar la aplicación?")
                     .setNegativeButton("Cancelar", null)
                     .setPositiveButton("Salir") { _, _ -> finish() }
@@ -340,7 +391,7 @@ class MainActivity : Activity() {
             return try {
                 runOnUiThread {
                     val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
-                    startActivity(Intent.createChooser(send, "Compartir desde ConsolaHub"))
+                    startActivity(Intent.createChooser(send, "Compartir desde P54"))
                 }
                 true
             } catch (_: Exception) { false }
@@ -425,7 +476,7 @@ class MainActivity : Activity() {
         private const val IMAGE_REQUEST = 4052
         private const val KEY_PROFILES = "profiles_json"
         private const val KEY_ACTIVE_PROFILE = "active_profile"
-        private val PACKAGE_ACTIONS = setOf(Intent.ACTION_PACKAGE_ADDED, Intent.ACTION_PACKAGE_REMOVED, Intent.ACTION_PACKAGE_CHANGED, Intent.ACTION_PACKAGE_REPLACED)
+        private val PACKAGE_ACTIONS = setOf(Intent.ACTION_PACKAGE_ADDED, Intent.ACTION_PACKAGE_REMOVED, Intent.ACTION_PACKAGE_CHANGED, Intent.ACTION_PACKAGE_REPLACED, Intent.ACTION_PACKAGE_FULLY_REMOVED)
         private val EXCLUDED_PACKAGE_PREFIXES = listOf(
             "com.google.android.",
             "com.android.",
