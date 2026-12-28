@@ -3,9 +3,38 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+configurations.all {
+    resolutionStrategy {
+        force(
+            "androidx.core:core:1.12.0",
+            "androidx.core:core-ktx:1.12.0",
+            "androidx.activity:activity:1.8.2",
+            "androidx.activity:activity-ktx:1.8.2"
+        )
+    }
+}
+
 dependencies {
-    implementation("androidx.activity:activity-ktx:1.9.0")
-    implementation("androidx.core:core-ktx:1.13.1")
+    implementation("androidx.core:core-ktx") {
+        version {
+            strictly("1.12.0")
+        }
+    }
+    implementation("androidx.core:core") {
+        version {
+            strictly("1.12.0")
+        }
+    }
+    implementation("androidx.activity:activity-ktx") {
+        version {
+            strictly("1.8.2")
+        }
+    }
+    implementation("androidx.activity:activity") {
+        version {
+            strictly("1.8.2")
+        }
+    }
 }
 
 android {
