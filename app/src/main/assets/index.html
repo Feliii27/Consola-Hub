@@ -1,90 +1,23 @@
 <!doctype html>
-<html lang="es">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#071426">
-  <title>ConsolaHub</title>
-  <link rel="stylesheet" href="main.css">
-</head>
-<body>
-  <div class="ambient ambient-one"></div>
-  <div class="ambient ambient-two"></div>
-
-  <main id="profile-screen" class="screen profile-screen" aria-label="Perfil">
-    <div class="profile-brand">CONSOLA<span>HUB</span></div>
-    <div class="profile-content">
-      <div class="profile-kicker">BIENVENIDO DE NUEVO</div>
-      <div class="avatar-wrap">
-        <div class="avatar-ring">
-          <svg class="avatar" viewBox="0 0 120 120" role="img" aria-label="Avatar de Jugador 1">
-            <defs>
-              <linearGradient id="avatarGradient" x1="0" y1="0" x2="1" y2="1">
-                <stop offset="0" stop-color="#7bd0ff"/>
-                <stop offset="1" stop-color="#2865b8"/>
-              </linearGradient>
-            </defs>
-            <circle cx="60" cy="60" r="58" fill="#132d4b"/>
-            <circle cx="60" cy="43" r="21" fill="url(#avatarGradient)"/>
-            <path d="M22 105c4-23 19-35 38-35s34 12 38 35" fill="url(#avatarGradient)"/>
-            <path d="M42 39c3-15 31-18 37 0" fill="none" stroke="#d9f2ff" stroke-width="3" stroke-linecap="round" opacity=".7"/>
-          </svg>
-        </div>
-        <span class="online-dot" aria-label="En línea"></span>
-      </div>
-      <h1>Jugador 1</h1>
-      <p class="profile-status"><span></span> Perfil local · En línea</p>
-      <button id="enter-button" class="primary-button" type="button">
-        Entrar <span aria-hidden="true">✕</span>
-      </button>
-      <p class="profile-hint">Tocá para continuar o pulsá ✕ en tu mando</p>
-    </div>
-    <div class="profile-footer">CONSOLA HUB <span>·</span> EXPERIENCIA DE JUEGO</div>
-  </main>
-
-  <main id="home-screen" class="screen home-screen hidden" aria-label="Menú principal">
-    <header class="topbar">
-      <div class="brand">CONSOLA<span>HUB</span></div>
-      <div class="topbar-right">
-        <div class="connection"><i></i> CONECTADO</div>
-        <div id="clock" class="clock">--:--</div>
-        <div class="mini-profile"><div class="mini-avatar">J1</div><span>Jugador 1</span></div>
-      </div>
-    </header>
-
-    <section class="welcome">
-      <div>
-        <p class="eyebrow">TU ESPACIO DE JUEGO</p>
-        <h2>Biblioteca</h2>
-        <p class="subheading">Tus aplicaciones y juegos, en un solo lugar.</p>
-      </div>
-      <div class="library-count" id="library-count">CARGANDO BIBLIOTECA</div>
-    </section>
-
-    <section class="library-section">
-      <div class="section-heading">
-        <h3>Aplicaciones instaladas</h3>
-        <span id="app-count">Detectando...</span>
-      </div>
-      <div id="app-grid" class="app-grid" aria-live="polite">
-        <div class="loading-card">Preparando tu biblioteca…</div>
-      </div>
-    </section>
-
-    <section class="quick-section">
-      <button class="quick-card" id="downloads-button" type="button">
-        <span class="quick-icon">⇩</span>
-        <span><strong>Descargas</strong><small>Gestioná tus juegos</small></span>
-        <span class="quick-arrow">›</span>
-      </button>
-    </section>
-    <footer class="home-footer">
-      <span>CONSOLA<span class="footer-blue">HUB</span></span>
-      <span>Seleccioná una aplicación para iniciar</span>
-    </footer>
-  </main>
-
-  <script src="launcher-bridge.js"></script>
-  <script src="assets/js/script.js"></script>
-</body>
-</html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#001b50"><title>ConsolaHub</title><link rel="stylesheet" href="main.css"></head><body>
+<div id="wallpaper"></div><div class="ambient"></div>
+<section id="boot-screen" class="screen boot"><img class="mark" src="console-mark.svg" alt="ConsolaHub"><div id="boot-actions" class="boot-actions hidden"><p>Tu espacio de juego</p><button id="power-button" class="ps-button" type="button">PS <span>Continuar</span></button></div><small class="boot-caption">CONSOLA<span>HUB</span></small></section>
+<section id="users-screen" class="screen users hidden"><header><img src="console-mark.svg" alt="">¿Quién usa ConsolaHub?</header><main><p class="eyebrow">PERFILES LOCALES</p><h1>Seleccioná un usuario</h1><div id="profile-list" class="profile-list"></div><button id="create-profile" class="outline" type="button">＋ Crear usuario</button><p class="muted">Los perfiles son locales y no son cuentas de PlayStation Network.</p></main></section>
+<div id="app-shell" class="shell hidden">
+<header class="topbar"><button id="brand-home" class="brand"><img src="console-mark.svg" alt="">CONSOLA<span>HUB</span></button><div class="status"><i></i><span id="network-status">ANDROID · LOCAL</span></div><div class="top-right"><time id="clock">--:--</time><button id="active-profile-button" class="active-profile"><span id="top-avatar" class="top-avatar">J1</span><span id="top-profile-name">Jugador 1</span>⌄</button></div></header>
+<nav id="function-bar" class="function-bar hidden"><button data-view="profiles">◉<small>Perfil</small></button><button data-view="notifications">♧<small>Notificaciones</small></button><button data-view="settings">⚙<small>Configuración</small></button><button data-view="library">▦<small>Biblioteca</small></button><button data-view="controls">⌘<small>Controles</small></button><button data-view="system">ⓘ<small>Sistema</small></button><button data-view="downloads">↓<small>Descargas</small></button></nav>
+<main id="dashboard-view" class="view dashboard"><div class="heading"><div><p class="eyebrow">TU ESPACIO DE JUEGO</p><h1 id="dashboard-title">Juegos</h1></div><div class="home-categories"><button data-home-category="juegos">Juegos</button><button data-home-category="musica">Música</button><button data-home-category="entretenimiento">Entretenimiento</button></div></div><div id="carousel" class="carousel"></div><div class="context"><div><small id="selected-package" class="muted"></small><h2 id="selected-name">Buscando aplicaciones…</h2><p id="selected-category" class="muted">Consulta local de Android</p></div><button id="launch-selected" class="primary" disabled>Abrir</button><button id="open-library" class="subtle">Biblioteca</button></div><p class="hint">↑ Funciones　← → Navegar　✕ Abrir　○ Volver</p></main>
+<main id="library-view" class="view hidden"><div class="page-title"><div><p class="eyebrow">APLICACIONES INSTALADAS</p><h1>Biblioteca</h1></div><button id="refresh-apps" class="subtle">↻ Actualizar</button></div><div class="tools"><input id="app-search" type="search" placeholder="Buscar aplicaciones"><div id="library-filters" class="filters"></div><small id="app-count" class="muted"></small></div><div id="library-grid" class="grid"></div><div id="app-detail" class="detail hidden"></div></main>
+<main id="settings-view" class="view hidden"><div class="page-title"><div><p class="eyebrow">CONSOLA HUB</p><h1>Configuración</h1></div></div><div class="settings-layout"><nav id="settings-nav"><button data-setting="connectivity">◈ Conectividad</button><button data-setting="personalization">▧ Personalización</button><button data-setting="profiles">◉ Usuarios</button><button data-setting="display">▣ Pantalla</button><button data-setting="controls">⌘ Controles</button><button data-setting="system">ⓘ Sistema</button></nav><section id="settings-panel"></section></div></main>
+<main id="notifications-view" class="view simple hidden"><p class="eyebrow">ACTIVIDAD LOCAL</p><h1>Notificaciones</h1><div class="empty"><b>♧</b><h2>No hay notificaciones</h2><p>ConsolaHub todavía no tiene avisos locales.</p></div></main>
+<main id="system-view" class="view simple hidden"><p class="eyebrow">INFORMACIÓN DEL DISPOSITIVO</p><h1>Sistema</h1><div id="system-info"></div></main>
+<div id="touch-controls" class="touch-controls">
+<div class="piece dpad" data-control="dpad"><button data-action="up">▲</button><button data-action="left">◀</button><button data-action="down">▼</button><button data-action="right">▶</button></div>
+<div class="piece shoulders" data-control="shoulders"><button data-action="l1">L1</button><button data-action="l2">L2</button><button data-action="r1">R1</button><button data-action="r2">R2</button></div>
+<div class="piece stick" data-control="left-stick" data-stick><span></span><b>L</b></div><div class="piece stick right-stick" data-control="right-stick" data-stick><span></span><b>R</b></div>
+<div class="piece faces" data-control="face"><button data-action="triangle">△</button><button data-action="square">□</button><button data-action="circle">○</button><button data-action="cross">×</button></div>
+<div class="piece sysbuttons" data-control="system-buttons"><button data-action="share">SHARE</button><button data-action="options">OPTIONS</button><button data-action="ps">PS</button></div>
+</div><button id="edit-controls-fab" class="fab" aria-label="Editar controles">⌘</button><footer><span>ConsolaHub · aplicaciones Android locales</span><button id="footer-functions">Funciones ↑</button></footer>
+</div>
+<div id="modal-backdrop" class="backdrop hidden"><section class="modal" role="dialog" aria-modal="true"><button id="modal-close" class="close">×</button><p class="eyebrow">CONSOLA HUB</p><h2 id="modal-title"></h2><div id="modal-body"></div></section></div><div id="toast" class="toast" role="status"></div>
+<script src="launcher-bridge.js"></script><script src="assets/js/script.js"></script></body></html>

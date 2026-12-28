@@ -1,165 +1,51 @@
 (function () {
-  "use strict";
-
-  const $ = (id) => document.getElementById(id);
-  const profileScreen = $("profile-screen");
-  const homeScreen = $("home-screen");
-  const enterButton = $("enter-button");
-  const appGrid = $("app-grid");
-  const appCount = $("app-count");
-  const libraryCount = $("library-count");
-  let focusIndex = 0;
-  let controls = [];
-  let gamepadWasPressed = {};
-
-  function enterHome() {
-    if (!profileScreen || !homeScreen || homeScreen.classList.contains("hidden") === false) return;
-    profileScreen.classList.add("hidden");
-    homeScreen.classList.remove("hidden");
-    loadApps();
-    refreshControls();
-    if (controls[0]) controls[0].focus();
-  }
-
-  function refreshControls() {
-    controls = Array.from(document.querySelectorAll("#app-grid button, #downloads-button"));
-    if (focusIndex >= controls.length) focusIndex = 0;
-  }
-
-  function makeAppCard(app, index) {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.className = "app-card";
-    button.dataset.package = app.id || "";
-    button.dataset.index = String(index);
-    button.setAttribute("aria-label", "Abrir " + (app.nombre || "aplicación"));
-
-    if (app.icono) {
-      const icon = document.createElement("img");
-      icon.className = "app-icon";
-      icon.alt = "";
-      icon.src = app.icono;
-      icon.onerror = () => {
-        icon.remove();
-        const fallback = document.createElement("span");
-        fallback.className = "app-icon-fallback";
-        fallback.textContent = (app.nombre || "A").trim().charAt(0).toUpperCase();
-        button.insertBefore(fallback, button.firstChild);
-      };
-      button.appendChild(icon);
-    } else {
-      const fallback = document.createElement("span");
-      fallback.className = "app-icon-fallback";
-      fallback.textContent = (app.nombre || "A").trim().charAt(0).toUpperCase();
-      button.appendChild(fallback);
-    }
-
-    const name = document.createElement("span");
-    name.className = "app-name";
-    name.textContent = app.nombre || "Aplicación";
-    button.appendChild(name);
-
-    button.addEventListener("click", () => {
-      if (window.LauncherBridge) window.LauncherBridge.abrirJuego(app.id);
-    });
-    button.addEventListener("focus", () => {
-      focusIndex = controls.indexOf(button);
-    });
-    return button;
-  }
-
-  function loadApps() {
-    appGrid.replaceChildren();
-    const apps = window.LauncherBridge ? window.LauncherBridge.obtenerJuegos() : [];
-    apps.sort((a, b) => (a.nombre || "").localeCompare(b.nombre || "", "es"));
-    if (!apps.length) {
-      const empty = document.createElement("div");
-      empty.className = "empty-card";
-      empty.textContent = "No se encontraron aplicaciones. Esta biblioteca se completa desde Android cuando instalás aplicaciones compatibles.";
-      appGrid.appendChild(empty);
-      appCount.textContent = "0 aplicaciones";
-      libraryCount.textContent = "BIBLIOTECA VACÍA";
-    } else {
-      apps.forEach((app, index) => appGrid.appendChild(makeAppCard(app, index)));
-      appCount.textContent = apps.length + (apps.length === 1 ? " aplicación" : " aplicaciones");
-      libraryCount.textContent = apps.length + " ELEMENTOS";
-    }
-    refreshControls();
-  }
-
-  function moveFocus(delta) {
-    refreshControls();
-    if (!controls.length) return;
-    focusIndex = (focusIndex + delta + controls.length) % controls.length;
-    controls[focusIndex].focus();
-    controls[focusIndex].scrollIntoView({ block: "nearest", inline: "nearest" });
-  }
-
-  function activateFocused() {
-    refreshControls();
-    if (controls[focusIndex]) controls[focusIndex].click();
-  }
-
-  function updateClock() {
-    const now = new Date();
-    const el = $("clock");
-    if (el) el.textContent = now.toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit" });
-  }
-
-  function pollGamepad() {
-    const pads = navigator.getGamepads ? navigator.getGamepads() : [];
-    const pad = Array.from(pads).find(Boolean);
-    if (pad) {
-      const pressed = (index) => !!(pad.buttons[index] && pad.buttons[index].pressed);
-      const edge = (key, value, action) => {
-        if (value && !gamepadWasPressed[key]) action();
-        gamepadWasPressed[key] = value;
-      };
-
-      const onProfile = !profileScreen.classList.contains("hidden");
-      if (onProfile) {
-        edge("confirm", pressed(0), enterHome);
-      } else {
-        edge("left", pressed(14) || (pad.axes[0] || 0) < -0.65, () => moveFocus(-1));
-        edge("right", pressed(15) || (pad.axes[0] || 0) > 0.65, () => moveFocus(1));
-        edge("confirm", pressed(0), activateFocused);
-        edge("back", pressed(1), () => {
-          homeScreen.classList.add("hidden");
-          profileScreen.classList.remove("hidden");
-        });
-      }
-    }
-    window.requestAnimationFrame(pollGamepad);
-  }
-
-  if (enterButton) enterButton.addEventListener("click", enterHome);
-  if ($("downloads-button")) {
-    $("downloads-button").addEventListener("click", () => {
-      window.location.href = "descargas.html";
-    });
-  }
-
-  document.addEventListener("keydown", (event) => {
-    if (!profileScreen.classList.contains("hidden")) {
-      if (event.code === "Enter" || event.code === "Space" || event.code === "NumpadEnter") {
-        event.preventDefault();
-        enterHome();
-      }
-      return;
-    }
-    if (event.code === "ArrowRight" || event.code === "ArrowDown") {
-      event.preventDefault(); moveFocus(1);
-    } else if (event.code === "ArrowLeft" || event.code === "ArrowUp") {
-      event.preventDefault(); moveFocus(-1);
-    } else if (event.code === "Enter" || event.code === "Space") {
-      event.preventDefault(); activateFocused();
-    } else if (event.code === "Escape" || event.code === "Backspace") {
-      homeScreen.classList.add("hidden");
-      profileScreen.classList.remove("hidden");
-    }
-  });
-
-  updateClock();
-  window.setInterval(updateClock, 15000);
-  if (window.requestAnimationFrame) window.requestAnimationFrame(pollGamepad);
+"use strict";
+const $=id=>document.getElementById(id), bridge=window.LauncherBridge;
+const names={juegos:"Juegos",musica:"Música",entretenimiento:"Entretenimiento",otras:"Otras"};
+const ids=["dashboard","library","settings","notifications","system"];
+const defaults={iconScale:1,dim:.22,wallpaperMotion:true,animations:"normal",controlsVisible:true,controlsOpacity:.63,controlsScale:1,controlPositions:{},controlOffsets:{},hiddenControls:[]};
+let profiles=bridge.getProfiles(),apps=[],activeId=bridge.getActiveProfile(),activeProfile=null,prefs={},view="boot",homeCategory="juegos",libraryCategory="todas",selectedPackage="",settingsSection="connectivity",draftAvatar="",draftWallpaper="",pendingWallpaper="",pickerMode="",pinProfile=null,editing=false,repeat=null,axisAt=0,toastTimer;
+if(!Array.isArray(profiles)||!profiles.some(p=>p.id==="default"))profiles=[{id:"default",name:"Jugador 1",pinSalt:"",pinHash:"",avatar:"",wallpaper:""}];
+activeProfile=profiles.find(p=>p.id===activeId)||profiles[0];
+function loadPrefs(){try{return JSON.parse(localStorage.getItem("ch.prefs."+activeProfile.id)||"{}")}catch(_){return{}}}
+prefs=Object.assign({},defaults,loadPrefs());
+function savePrefs(){try{localStorage.setItem("ch.prefs."+activeProfile.id,JSON.stringify(prefs))}catch(_){}}
+function esc(s){return String(s||"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+function toast(s){const n=$("toast");n.textContent=s;n.classList.add("show");clearTimeout(toastTimer);toastTimer=setTimeout(()=>n.classList.remove("show"),2400)}
+function setView(next){view=next;$("boot-screen").classList.toggle("hidden",next!=="boot");$("users-screen").classList.toggle("hidden",next!=="users");$("app-shell").classList.toggle("hidden",next==="boot"||next==="users");ids.forEach(id=>$(id+"-view").classList.toggle("hidden",next!==id));$("function-bar").classList.add("hidden");document.body.dataset.view=next;if(next==="dashboard"){drawHome();bridge.refreshApps()}if(next==="library"){drawFilters();drawLibrary();bridge.refreshApps()}if(next==="settings")drawSettings();if(next==="system")drawSystem()}
+function wallpaper(){const layer=$("wallpaper"),uri=activeProfile.wallpaper||"";layer.style.backgroundImage=uri?"linear-gradient(rgba(0,12,35,"+Number(prefs.dim)+"),rgba(0,12,35,"+Number(prefs.dim)+")),url("+JSON.stringify(uri)+")":"";layer.style.backgroundSize=uri?"cover,"+(Number(prefs.wallpaperScale)||100)+"% auto":"";layer.style.backgroundPosition=uri?"center,"+(Number(prefs.wallpaperX)||50)+"% "+(Number(prefs.wallpaperY)||50)+"%":"";layer.classList.toggle("still",!prefs.wallpaperMotion||prefs.animations==="off");document.querySelector(".ambient").classList.toggle("still",!prefs.wallpaperMotion||prefs.animations==="off");document.body.classList.toggle("reduce-motion",prefs.animations!=="normal")}
+function header(){$("top-profile-name").textContent=activeProfile.name;const avatar=$("top-avatar");avatar.textContent=activeProfile.name==="Jugador 1"?"J1":activeProfile.name.charAt(0).toUpperCase();if(activeProfile.avatar)avatar.innerHTML='<img alt="" src="'+esc(activeProfile.avatar)+'">';wallpaper();drawControls()}
+function tick(){$("clock").textContent=new Date().toLocaleTimeString("es-AR",{hour:"2-digit",minute:"2-digit"})}
+function renderUsers(){const list=$("profile-list");list.replaceChildren();profiles.forEach(p=>{const b=document.createElement("button");b.className="profile-card";b.type="button";const av=document.createElement("span");av.className="avatar";if(p.avatar){const im=document.createElement("img");im.src=p.avatar;im.alt="";av.appendChild(im)}else av.textContent=p.name==="Jugador 1"?"J1":p.name.charAt(0).toUpperCase();const n=document.createElement("strong");n.textContent=p.name;const sub=document.createElement("small");sub.textContent=p.pinHash?"PIN configurado":"Perfil local";b.append(av,n,sub);b.addEventListener("click",()=>choose(p));list.appendChild(b)});if(list.children.length)list.children[0].focus()}
+function choose(p){if(p.pinHash){pinProfile=p;modal("Ingresá tu PIN");const f=document.createElement("form");f.className="form";const i=document.createElement("input");i.type="password";i.inputMode="numeric";i.maxLength=4;i.pattern="[0-9]{1,4}";i.required=true;i.placeholder="PIN numérico";const b=button("Continuar","primary");f.append(i,b);f.addEventListener("submit",e=>{e.preventDefault();if(!bridge.verifyPin(i.value,p.pinSalt,p.pinHash)){toast("PIN incorrecto.");i.value="";i.focus();return}closeModal();activate(p)});$("modal-body").appendChild(f);i.focus()}else activate(p)}
+function activate(p){if(!bridge.setActiveProfile(p.id)){toast("No se pudo guardar el perfil activo.");return}activeProfile=p;activeId=p.id;prefs=Object.assign({},defaults,loadPrefs());header();setView("dashboard")}
+function button(text,cls){const b=document.createElement("button");b.type="button";b.className=cls||"subtle";b.textContent=text;return b}
+function modal(title){$("modal-title").textContent=title;$("modal-body").replaceChildren();$("modal-backdrop").classList.remove("hidden");$("modal-close").focus()}
+function closeModal(){$("modal-backdrop").classList.add("hidden");$("modal-body").replaceChildren();pinProfile=null;editing=false;$("touch-controls").classList.remove("editing")}
+function profileEditor(profile){draftAvatar=profile?profile.avatar:"";draftWallpaper=profile?profile.wallpaper:"";modal(profile?"Editar usuario":"Crear usuario");const f=document.createElement("form");f.className="form";const name=document.createElement("input");name.required=true;name.maxLength=32;name.placeholder="Nombre";name.value=profile?profile.name:"";const pin=document.createElement("input");pin.type="password";pin.inputMode="numeric";pin.maxLength=4;pin.placeholder=profile&&profile.pinHash?"Nuevo PIN (vacío conserva el actual)":"PIN opcional, hasta 4 números";const confirm=document.createElement("input");confirm.type="password";confirm.inputMode="numeric";confirm.maxLength=4;confirm.placeholder="Confirmar PIN";const remove=document.createElement("label");remove.className="check";const removeInput=document.createElement("input");removeInput.type="checkbox";removeInput.disabled=!(profile&&profile.pinHash);remove.append(removeInput,document.createTextNode(" Quitar el PIN actual"));const pickAvatar=button("Elegir avatar"),pickWall=button("Elegir fondo"),preview=document.createElement("div");preview.className="preview";pickAvatar.addEventListener("click",()=>{pickerMode="avatar";bridge.pickImage("avatar")});pickWall.addEventListener("click",()=>{pickerMode="profile-wallpaper";bridge.pickImage("wallpaper")});function previewUpdate(){preview.innerHTML=(draftAvatar?'<img src="'+esc(draftAvatar)+'" alt="">':'<b>'+esc(name.value.slice(0,1)||"J")+'</b>')+'<span '+(draftWallpaper?'style="background-image:url('+esc(draftWallpaper)+')"':'')+'></span>'}name.addEventListener("input",previewUpdate);const submit=button(profile?"Guardar cambios":"Crear usuario","primary");submit.type="submit";if(profile&&profile.id==="default"){name.disabled=true;pin.disabled=true;confirm.disabled=true;pickAvatar.disabled=true;pickWall.disabled=true;remove.disabled=true;submit.disabled=true;submit.textContent="Jugador 1 no se puede editar"}f.append(name,pin,confirm,remove,pickAvatar,pickWall,preview,submit);f.addEventListener("submit",e=>{e.preventDefault();const clean=name.value.trim();if(!clean){toast("El nombre es obligatorio.");return}if(pin.value&&!/^[0-9]{1,4}$/.test(pin.value)){toast("El PIN debe tener de 1 a 4 números.");return}if(pin.value&&pin.value!==confirm.value){toast("Los PIN no coinciden.");return}const p=profile?Object.assign({},profile):{id:"user-"+Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,7),pinSalt:"",pinHash:""};p.name=clean;p.avatar=draftAvatar;p.wallpaper=draftWallpaper;if(removeInput.checked){p.pinSalt="";p.pinHash=""}if(pin.value){p.pinSalt=bridge.newPinSalt();p.pinHash=bridge.hashPin(pin.value,p.pinSalt);if(!p.pinHash){toast("No se pudo proteger el PIN.");return}}const next=profile?profiles.map(x=>x.id===p.id?p:x):profiles.concat(p);if(!bridge.saveProfiles(next)){toast("No se pudieron guardar los perfiles.");return}profiles=next;closeModal();renderUsers();if(activeProfile.id===p.id){activeProfile=p;header()}if(view==="settings")drawSettings();toast(profile?"Perfil actualizado.":"Perfil creado.")});$("modal-body").appendChild(f);previewUpdate();name.focus()}
+window.onNativeImagePicked=(target,uri)=>{if(!uri){pickerMode="";return}if(pickerMode==="settings-wallpaper"){pendingWallpaper=uri;modal("Vista previa del fondo");const preview=document.createElement("div");preview.className="wall-preview";preview.style.backgroundImage="url("+JSON.stringify(uri)+")";preview.style.height="min(42vh,260px)";const apply=button("Aplicar fondo","primary"),cancel=button("Cancelar");apply.onclick=()=>{activeProfile.wallpaper=pendingWallpaper;bridge.saveProfiles(profiles.map(p=>p.id===activeProfile.id?activeProfile:p));pendingWallpaper="";closeModal();wallpaper();toast("Fondo actualizado.")};cancel.onclick=()=>{pendingWallpaper="";closeModal()};$("modal-body").append(preview,apply,cancel)}else if(target==="avatar")draftAvatar=uri;else if(target==="wallpaper")draftWallpaper=uri;const preview=$("modal-body").querySelector(".preview");if(preview)preview.innerHTML=(draftAvatar?'<img src="'+esc(draftAvatar)+'" alt="">':'<b>J</b>')+'<span '+(draftWallpaper?'style="background-image:url('+esc(draftWallpaper)+')"':'')+'></span>';pickerMode=""};
+function homeList(){return apps.filter(a=>a.categoria===homeCategory)}
+function appCard(a,home){const b=document.createElement("button");b.type="button";b.className=home?"app-card":"library-card";b.style.setProperty("--icon-scale",String(prefs.iconScale||1));b.dataset.package=a.id;const icon=document.createElement("span");icon.className="app-icon";if(a.icono){const im=document.createElement("img");im.src=a.icono;im.alt="";icon.appendChild(im)}else icon.textContent=(a.nombre||"?").charAt(0);const name=document.createElement("span");name.className="app-name";name.textContent=a.nombre;b.append(icon,name);if(!home){const pkg=document.createElement("small");pkg.textContent=a.id;b.appendChild(pkg);const cat=document.createElement("small");cat.textContent=names[a.categoria]||"Otras";b.appendChild(cat)}b.addEventListener("click",()=>{selectedPackage=a.id;if(home)drawHome();else detail(a)});return b}
+function drawHome(){document.querySelectorAll("[data-home-category]").forEach(b=>b.classList.toggle("selected",b.dataset.homeCategory===homeCategory));$("dashboard-title").textContent=names[homeCategory];const row=$("carousel"),list=homeList();row.replaceChildren();if(!apps.length){row.innerHTML='<div class="empty-inline">Buscando aplicaciones instaladas…</div>';selectInfo(null);return}if(!list.length){row.innerHTML='<div class="empty-inline">No hay '+esc(names[homeCategory].toLowerCase())+' detectados. <button id="empty-library" class="subtle">Abrir biblioteca</button></div>';const go=$("empty-library");if(go)go.onclick=()=>setView("library");selectInfo(null);return}if(!list.some(a=>a.id===selectedPackage))selectedPackage=list[0].id;list.forEach(a=>row.appendChild(appCard(a,true)));const a=list.find(x=>x.id===selectedPackage)||list[0];selectInfo(a);const card=Array.from(row.querySelectorAll(".app-card")).find(x=>x.dataset.package===a.id);if(card)card.classList.add("selected")}
+function selectInfo(a){$("selected-name").textContent=a?a.nombre:"Sin aplicaciones en esta categoría";$("selected-package").textContent=a?a.id:"";$("selected-category").textContent=a?(names[a.categoria]||"Aplicación instalada"):"Solo se muestran aplicaciones Android que se pueden iniciar.";$("launch-selected").disabled=!a}
+function launch(a){if(a&&!bridge.openApp(a.id))toast("Android no pudo abrir esa aplicación.")}
+window.onNativeApps=items=>{apps=Array.isArray(items)?items.filter(a=>a&&a.id&&a.nombre):[];const seen=new Set();apps=apps.filter(a=>{if(seen.has(a.id))return false;seen.add(a.id);return true}).sort((a,b)=>a.nombre.localeCompare(b.nombre,"es"));$("network-status").textContent=bridge.isAndroid?"ANDROID · LOCAL":"VISTA PREVIA";if(view==="dashboard")drawHome();if(view==="library")drawLibrary()};
+function drawFilters(){const area=$("library-filters");area.replaceChildren();[["todas","Todas"],["juegos","Juegos"],["musica","Música"],["entretenimiento","Entretenimiento"],["otras","Otras"]].forEach(([key,label])=>{const b=button(label);b.classList.toggle("selected",libraryCategory===key);b.addEventListener("click",()=>{libraryCategory=key;drawFilters();drawLibrary()});area.appendChild(b)})}
+function libraryItems(){const q=$("app-search").value.trim().toLocaleLowerCase("es-AR");return apps.filter(a=>(libraryCategory==="todas"||a.categoria===libraryCategory)&&(!q||(a.nombre+" "+a.id).toLocaleLowerCase("es-AR").includes(q))).sort((a,b)=>a.nombre.localeCompare(b.nombre,"es"))}
+function drawLibrary(){const grid=$("library-grid");grid.replaceChildren();const list=libraryItems();$("app-count").textContent=apps.length+" aplicaciones";if(!list.length){grid.innerHTML='<div class="empty"><b>▦</b><h2>'+(apps.length?"No hay resultados":"No se encontraron aplicaciones")+'</h2><p>'+(apps.length?"Probá otro término o filtro.":"Instalá aplicaciones desde Android para que aparezcan acá.")+"</p></div>";$("app-detail").classList.add("hidden");return}list.forEach(a=>grid.appendChild(appCard(a,false)));if(selectedPackage)detail(apps.find(a=>a.id===selectedPackage))}
+function detail(a){if(!a)return;selectedPackage=a.id;const d=$("app-detail");d.classList.remove("hidden");d.replaceChildren();const n=document.createElement("strong");n.textContent=a.nombre;const p=document.createElement("small");p.textContent=a.id+" · "+(names[a.categoria]||"Otras");const open=button("Abrir","primary");open.addEventListener("click",()=>launch(a));d.append(n,p,open)}
+function settingRow(title,desc,label,fn){const row=document.createElement("div");row.className="setting-row";const c=document.createElement("div"),b=document.createElement("strong"),s=document.createElement("small");b.textContent=title;s.textContent=desc;c.append(b,s);row.appendChild(c);if(label){const x=button(label);x.addEventListener("click",fn);row.appendChild(x)}return row}
+function range(label,key,min,max,step,suffix){const wrap=document.createElement("label");wrap.className="range";const top=document.createElement("span"),title=document.createElement("span"),value=document.createElement("b"),input=document.createElement("input");title.textContent=label;input.type="range";input.min=min;input.max=max;input.step=step;input.value=prefs[key]??min;const update=()=>{prefs[key]=Number(input.value);value.textContent=input.value+suffix;savePrefs();wallpaper();drawControls()};input.addEventListener("input",update);value.textContent=input.value+suffix;top.append(title,value);wrap.append(top,input);return wrap}
+function drawSettings(){const panel=$("settings-panel");panel.replaceChildren();document.querySelectorAll("[data-setting]").forEach(b=>b.classList.toggle("selected",b.dataset.setting===settingsSection));if(settingsSection==="connectivity"){const c=bridge.getConnectivity();panel.append(settingRow("Wi‑Fi","Estado: "+(c.wifi||"desconocido")+". No se consulta el SSID.","Ajustes Wi‑Fi",()=>bridge.openSystemSettings("wifi")),settingRow("Bluetooth","Estado: "+(c.bluetooth||"desconocido")+".","Ajustes Bluetooth",()=>bridge.openSystemSettings("bluetooth")))}else if(settingsSection==="personalization"){panel.innerHTML="<h2>Fondo del escritorio</h2><p>Elegí una imagen local o desde un proveedor de documentos. Se guarda por perfil.</p>";const choose=button("Elegir imagen","primary");choose.addEventListener("click",()=>{pickerMode="settings-wallpaper";bridge.pickImage("wallpaper")});panel.appendChild(choose);panel.append(range("Encuadre horizontal","wallpaperX",0,100,1,"%"),range("Encuadre vertical","wallpaperY",0,100,1,"%"),range("Escala","wallpaperScale",100,160,1,"%"),range("Oscurecimiento","dim",0,.7,.01,""));const reset=button("Restaurar fondo original");reset.addEventListener("click",()=>{activeProfile.wallpaper="";bridge.saveProfiles(profiles.map(p=>p.id===activeProfile.id?activeProfile:p));prefs=Object.assign({},prefs,{dim:.22,wallpaperX:50,wallpaperY:50,wallpaperScale:100});savePrefs();wallpaper();toast("Fondo original restaurado.")});panel.appendChild(reset)}else if(settingsSection==="profiles"){panel.innerHTML="<h2>Usuarios locales</h2>";profiles.forEach(p=>{const row=settingRow(p.name,p.id==="default"?"Perfil predeterminado, no eliminable":(p.pinHash?"PIN protegido":"Sin PIN"),p.id==="default"?"":"Editar",()=>profileEditor(p));if(p.id!=="default"){const del=button("Eliminar","danger");del.addEventListener("click",()=>{if(!confirm("¿Eliminar el perfil "+p.name+"?"))return;const next=profiles.filter(x=>x.id!==p.id);if(bridge.saveProfiles(next)){profiles=next;if(activeProfile.id===p.id){activeProfile=profiles.find(x=>x.id==="default");bridge.setActiveProfile("default");prefs=Object.assign({},defaults,loadPrefs());header()}drawSettings();renderUsers();toast("Perfil eliminado.")}else toast("No se pudo eliminar.")});row.appendChild(del)}panel.appendChild(row)});const add=button("Crear usuario","primary");add.addEventListener("click",()=>profileEditor(null));panel.appendChild(add)}else if(settingsSection==="display"){panel.innerHTML="<h2>Pantalla y movimiento</h2>";panel.append(range("Tamaño de iconos","iconScale",.8,1.3,.05,"×"));const sel=document.createElement("select");[["normal","Normal"],["reduced","Reducidas"],["off","Desactivadas"]].forEach(x=>{const o=document.createElement("option");o.value=x[0];o.textContent=x[1];sel.appendChild(o)});sel.value=prefs.animations;sel.onchange=()=>{prefs.animations=sel.value;savePrefs();wallpaper()};panel.appendChild(sel);const line=document.createElement("label");line.className="check";const cb=document.createElement("input");cb.type="checkbox";cb.checked=!!prefs.wallpaperMotion;cb.onchange=()=>{prefs.wallpaperMotion=cb.checked;savePrefs();wallpaper()};line.append(cb,document.createTextNode(" Movimiento sutil del fondo"));panel.appendChild(line)}else if(settingsSection==="controls"){panel.innerHTML="<h2>Controles táctiles</h2><p>Solo navegan dentro de ConsolaHub; no controlan otras aplicaciones.</p>";const line=document.createElement("label");line.className="check";const cb=document.createElement("input");cb.type="checkbox";cb.checked=!!prefs.controlsVisible;cb.onchange=()=>{prefs.controlsVisible=cb.checked;savePrefs();drawControls()};line.append(cb,document.createTextNode(" Mostrar mando"));panel.append(line,range("Tamaño","controlsScale",.7,1.3,.05,"×"),range("Transparencia","controlsOpacity",.2,1,.05,""));const labels={dpad:"Cruceta",shoulders:"L1/L2/R1/R2","left-stick":"Joystick izquierdo","right-stick":"Joystick derecho",face:"Botones frontales","system-buttons":"PS/OPTIONS/SHARE"};Object.keys(labels).forEach(key=>{const l=document.createElement("label");l.className="check";const i=document.createElement("input");i.type="checkbox";i.checked=!(prefs.hiddenControls||[]).includes(key);i.onchange=()=>{const h=new Set(prefs.hiddenControls||[]);if(i.checked)h.delete(key);else h.add(key);prefs.hiddenControls=Array.from(h);savePrefs();drawControls()};l.append(i,document.createTextNode(" "+labels[key]));panel.appendChild(l)});const edit=button("Mover controles","primary");edit.onclick=()=>{setView("dashboard");setEdit(true)};panel.appendChild(edit);const reset=button("Restablecer distribución");reset.onclick=()=>{prefs.controlPositions={};prefs.controlOffsets={};prefs.fabPosition=null;prefs.hiddenControls=[];prefs.controlsScale=1;prefs.controlsOpacity=.63;savePrefs();drawControls();drawSettings()};panel.appendChild(reset)}}
+function drawSystem(){const d=bridge.getDeviceInfo(),values=[["Aplicación",d.app||"ConsolaHub"],["Android",d.android||"No disponible"],["API",d.sdk||"No disponible"],["Dispositivo",d.device||"No disponible"],["Conectividad","Estado local; ConsolaHub no usa PlayStation Network"],["Permisos","Wi‑Fi: permiso normal. Imágenes: acceso solo a documentos elegidos."]];$("system-info").innerHTML=values.map(v=>'<div class="info-row"><span>'+esc(v[0])+'</span><b>'+esc(v[1])+"</b></div>").join("");const b=button("Abrir ajustes de Android");b.onclick=()=>bridge.openSystemSettings("system");$("system-info").appendChild(b)}
+function setEdit(on){editing=!!on;$("touch-controls").classList.toggle("editing",editing);$("edit-controls-fab").classList.toggle("active",editing);$("edit-controls-fab").textContent=editing?"✓":"⌘";if(editing)toast("Arrastrá los grupos para moverlos. Tocá ✓ al terminar.")}
+function drawControls(){const board=$("touch-controls");board.classList.toggle("controls-off",!prefs.controlsVisible);board.style.setProperty("--opacity",prefs.controlsOpacity);board.style.setProperty("--scale",prefs.controlsScale);const hidden=new Set(prefs.hiddenControls||[]);board.querySelectorAll("[data-control]").forEach(p=>{p.classList.toggle("control-hidden",hidden.has(p.dataset.control));const pos=(prefs.controlPositions||{})[p.dataset.control];p.style.left=pos?pos.x+"%":"";p.style.top=pos?pos.y+"%":"";p.style.right=pos?"auto":"";p.style.bottom=pos?"auto":""});board.querySelectorAll("[data-action]").forEach(b=>{const parent=b.closest("[data-control]"),key=parent.dataset.control+"-"+b.dataset.action,offset=(prefs.controlOffsets||{})[key];b.style.transform=offset?"translate("+offset.x+"px,"+offset.y+"px)":""});const f=prefs.fabPosition;$("edit-controls-fab").style.left=f?f.x+"%":"";$("edit-controls-fab").style.top=f?f.y+"%":"";$("edit-controls-fab").style.right=f?"auto":"";$("edit-controls-fab").style.bottom=f?"auto":""}
+function moveHome(delta){const list=homeList();if(!list.length)return;let i=list.findIndex(a=>a.id===selectedPackage);i=(i+delta+list.length)%list.length;selectedPackage=list[i].id;drawHome();$("carousel").querySelector(".selected")?.scrollIntoView({block:"nearest",inline:"nearest",behavior:prefs.animations==="off"?"auto":"smooth"})}
+function quick(){modal("Menú rápido");[["Escritorio",()=>{closeModal();setView("dashboard")}],["Cambiar usuario",()=>{closeModal();renderUsers();setView("users")}],["Configuración",()=>{closeModal();settingsSection="connectivity";setView("settings")}]].forEach(([t,fn])=>{const b=button(t,"menu-option");b.onclick=fn;$("modal-body").appendChild(b)})}
+function controlAction(n){if(editing)return;if(n==="up"){if(view==="dashboard")$("function-bar").classList.toggle("hidden");else if(view==="library")$("app-search").focus()}else if(n==="down")$("function-bar").classList.add("hidden");else if(n==="left"||n==="right"){if(view==="dashboard")moveHome(n==="right"?1:-1);else if(view==="users"){const nodes=Array.from(document.querySelectorAll(".profile-card,#create-profile"));if(nodes.length){let i=nodes.indexOf(document.activeElement);i=(i+(n==="right"?1:-1)+nodes.length)%nodes.length;nodes[i].focus()}}}else if(n==="cross"){if(view==="dashboard")launch(apps.find(a=>a.id===selectedPackage));else document.activeElement?.click()}else if(n==="circle"){if(!$("modal-backdrop").classList.contains("hidden"))closeModal();else window.ConsolaHubNavigation.back()}else if(n==="ps")quick();else if(n==="options"){const a=apps.find(x=>x.id===selectedPackage);modal(a?a.nombre:"Opciones");const p=document.createElement("p");p.textContent=a?a.id:"No hay aplicación seleccionada.";$("modal-body").appendChild(p);if(a){const b=button("Abrir","primary");b.onclick=()=>{closeModal();launch(a)};$("modal-body").appendChild(b)}}else if(n==="share"){const a=apps.find(x=>x.id===selectedPackage);if(a)bridge.shareLocal("Aplicación Android: "+a.nombre+" ("+a.id+")");else toast("No hay aplicación seleccionada")}else if(n==="l1")moveHome(-1);else if(n==="r1")moveHome(1);else if(n==="l2")controlAction("up");else if(n==="r2")controlAction("down");else if(n==="square")setView("library");else if(n==="triangle"){settingsSection="personalization";setView("settings")}}
+function dragPiece(piece,e){e.preventDefault();const actionButton=e.target.closest("[data-action]");if(actionButton){actionButton.setPointerCapture(e.pointerId);const key=piece.dataset.control+"-"+actionButton.dataset.action,old=(prefs.controlOffsets||{})[key]||{x:0,y:0},sx=e.clientX,sy=e.clientY;const move=x=>{const dx=old.x+x.clientX-sx,dy=old.y+x.clientY-sy;actionButton.style.transform="translate("+dx+"px,"+dy+"px)"};const end=()=>{actionButton.removeEventListener("pointermove",move);actionButton.removeEventListener("pointerup",end);const text=actionButton.style.transform.match(/translate\((-?[0-9.]+)px,\s*(-?[0-9.]+)px\)/);if(text)prefs.controlOffsets[key]={x:Number(text[1]),y:Number(text[2])};savePrefs()};actionButton.addEventListener("pointermove",move);actionButton.addEventListener("pointerup",end);return}piece.setPointerCapture(e.pointerId);const board=$("touch-controls").getBoundingClientRect(),r=piece.getBoundingClientRect(),sx=e.clientX,sy=e.clientY,l=r.left-board.left,t=r.top-board.top;const move=x=>{piece.style.left=Math.max(0,Math.min(board.width-r.width,l+x.clientX-sx))/board.width*100+"%";piece.style.top=Math.max(0,Math.min(board.height-r.height,t+x.clientY-sy))/board.height*100+"%";piece.style.right="auto";piece.style.bottom="auto"};const end=()=>{piece.removeEventListener("pointermove",move);piece.removeEventListener("pointerup",end);const q=piece.getBoundingClientRect();prefs.controlPositions[piece.dataset.control]={x:Math.round((q.left-board.left)/board.width*100),y:Math.round((q.top-board.top)/board.height*100)};savePrefs()};piece.addEventListener("pointermove",move);piece.addEventListener("pointerup",end)}
+function wire(){ $("power-button").onclick=()=>{renderUsers();setView("users")};$("create-profile").onclick=()=>profileEditor(null);$("modal-close").onclick=closeModal;$("modal-backdrop").onclick=e=>{if(e.target===$("modal-backdrop"))closeModal()};$("brand-home").onclick=()=>setView("dashboard");$("active-profile-button").onclick=()=>{renderUsers();setView("users")};$("footer-functions").onclick=()=>$("function-bar").classList.toggle("hidden");$("open-library").onclick=()=>setView("library");$("launch-selected").onclick=()=>launch(apps.find(a=>a.id===selectedPackage));$("refresh-apps").onclick=()=>bridge.refreshApps();$("app-search").oninput=drawLibrary;document.querySelectorAll("[data-home-category]").forEach(b=>b.onclick=()=>{homeCategory=b.dataset.homeCategory;selectedPackage="";drawHome()});document.querySelectorAll("#function-bar [data-view]").forEach(b=>b.onclick=()=>{const v=b.dataset.view;if(v==="profiles"){renderUsers();setView("users")}else if(v==="controls"){settingsSection="controls";setView("settings")}else if(v==="downloads"){window.location.href="descargas.html"}else setView(v)});$("settings-nav").onclick=e=>{const b=e.target.closest("[data-setting]");if(b){settingsSection=b.dataset.setting;if(settingsSection==="system")setView("system");else drawSettings()}};document.querySelectorAll("[data-setting]").forEach(b=>b.onclick=()=>{settingsSection=b.dataset.setting;if(settingsSection==="system")setView("system");else drawSettings()});document.addEventListener("keydown",e=>{if(!$("modal-backdrop").classList.contains("hidden")){if(e.key==="Escape"){closeModal();e.preventDefault()}return}if(e.key==="ArrowUp"&&view==="dashboard"){$("function-bar").classList.remove("hidden");e.preventDefault()}else if(e.key==="ArrowDown"&&!$("function-bar").classList.contains("hidden")){$("function-bar").classList.add("hidden");e.preventDefault()}else if((e.key==="ArrowLeft"||e.key==="ArrowRight")&&view==="users"){const nodes=Array.from(document.querySelectorAll(".profile-card,#create-profile"));if(nodes.length){let i=nodes.indexOf(document.activeElement);i=(i+(e.key==="ArrowRight"?1:-1)+nodes.length)%nodes.length;nodes[i].focus()}e.preventDefault()}else if(e.key==="ArrowLeft"&&view==="dashboard"){moveHome(-1);e.preventDefault()}else if(e.key==="ArrowRight"&&view==="dashboard"){moveHome(1);e.preventDefault()}else if(e.key==="Escape"||e.key==="Backspace"){if(window.ConsolaHubNavigation.back())e.preventDefault()}else if((e.key==="Enter"||e.key===" ")&&view==="dashboard"){controlAction("cross");e.preventDefault()}});let fabMoved=false;const fab=$("edit-controls-fab");fab.onclick=()=>{if(fabMoved){fabMoved=false;return}setEdit(!editing)};fab.onpointerdown=e=>{if(!editing)return;e.preventDefault();fab.setPointerCapture(e.pointerId);const sx=e.clientX,sy=e.clientY,r=fab.getBoundingClientRect();const move=x=>{if(Math.abs(x.clientX-sx)+Math.abs(x.clientY-sy)>5)fabMoved=true;fab.style.left=Math.max(0,Math.min(innerWidth-r.width,r.left+x.clientX-sx))/innerWidth*100+"%";fab.style.top=Math.max(0,Math.min(innerHeight-r.height,r.top+x.clientY-sy))/innerHeight*100+"%";fab.style.right="auto";fab.style.bottom="auto"};const end=()=>{fab.removeEventListener("pointermove",move);fab.removeEventListener("pointerup",end);if(fabMoved){const q=fab.getBoundingClientRect();prefs.fabPosition={x:Math.round(q.left/innerWidth*100),y:Math.round(q.top/innerHeight*100)};savePrefs()}};fab.addEventListener("pointermove",move);fab.addEventListener("pointerup",end)};document.querySelectorAll("[data-control]").forEach(piece=>{piece.onpointerdown=e=>{if(editing){dragPiece(piece,e);return}const b=e.target.closest("[data-action]");if(b){e.preventDefault();controlAction(b.dataset.action);clearInterval(repeat);if(["up","down","left","right","l1","r1"].includes(b.dataset.action))repeat=setInterval(()=>controlAction(b.dataset.action),260)}if(piece.hasAttribute("data-stick")){e.preventDefault();const r=piece.getBoundingClientRect(),dx=(e.clientX-r.left-r.width/2)/(r.width/2),dy=(e.clientY-r.top-r.height/2)/(r.height/2),now=Date.now();if(Math.max(Math.abs(dx),Math.abs(dy))>.45&&now-axisAt>140){axisAt=now;controlAction(Math.abs(dx)>Math.abs(dy)?(dx>0?"right":"left"):(dy>0?"down":"up"))}}};["pointerup","pointercancel","pointerleave"].forEach(t=>piece.addEventListener(t,()=>clearInterval(repeat)))})}
+window.ConsolaHubNavigation={back(){if(!$("modal-backdrop").classList.contains("hidden")){closeModal();return true}if(view==="users"){setView("dashboard");return true}if(view!=="dashboard"){setView("dashboard");return true}if(!$("function-bar").classList.contains("hidden")){$("function-bar").classList.add("hidden");return true}return false}};
+window.ConsolaHubInput={physical(code,down){if(!down)return;const map={"96":"cross","97":"circle","99":"square","100":"triangle","102":"l1","103":"r1","104":"l2","105":"r2","108":"options","109":"share","110":"ps","19":"up","20":"down","21":"left","22":"right","23":"cross"};if(map[code])controlAction(map[code])},axes(x,y,hx,hy){const dx=Math.abs(hx)>.5?hx:x,dy=Math.abs(hy)>.5?hy:y,now=Date.now();if(Math.max(Math.abs(dx),Math.abs(dy))<.6||now-axisAt<180)return;axisAt=now;controlAction(Math.abs(dx)>Math.abs(dy)?(dx>0?"right":"left"):(dy>0?"down":"up"))}};
+wire();header();tick();setInterval(tick,15000);setTimeout(()=>$("boot-actions").classList.remove("hidden"),1100);
 })();
