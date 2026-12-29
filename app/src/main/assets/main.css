@@ -193,3 +193,20 @@ html,body,button,input,select{font-family:var(--p54-font)}html,body{-webkit-font
 .touch-controls.controller-auto-hidden,.touch-controls.controls-off{pointer-events:none!important}.touch-controls.controls-off{opacity:0!important}
 #screen-users,#screen-home{background:rgba(0,24,61,.16)!important}.toast,.notification-slider{transition:transform 260ms var(--p54-ease),opacity 260ms var(--p54-ease)}.profile-card.add-profile:focus{background:rgba(14,72,152,.88)}.user-create-open .touch-controls{opacity:.12}.create-user-modal .close{right:1.2vw;top:1.2vh}.create-user-modal .modal-body{max-height:72vh;overflow:auto}.language-setting{margin-top:1vh}
 body.reduce-motion *{animation-duration:0ms!important;transition-duration:0ms!important}#perf-pill{font-variant-numeric:tabular-nums}.toast,.notification-slider{transition-duration:260ms}
+/* P54 v1.0.1 hotfix: usuarios juntos, movimiento limpio y tactiles ordenados */
+
+.profile-list{gap:22px!important;justify-content:center!important;align-items:center!important}
+
+.app-card,.app-card.selected,body[data-graphics="balanced"] .app-card,body[data-graphics="high"] .app-card,body[data-graphics="ultra"] .app-card{box-shadow:none!important;transition:transform 140ms cubic-bezier(.22,.61,.36,1),border-color 140ms ease!important;will-change:transform}
+
+.app-card::before,.app-card::after,.app-card.selected::before,.app-card.selected::after{box-shadow:none!important;filter:none!important;background:none!important}
+
+.app-card.selected{border:3px solid rgba(255,255,255,.95)!important;transform:translate3d(0,-4px,0) scale(1.05)!important}
+
+.touch-controls{inset:0!important;pointer-events:none!important}
+
+.touch-controls .dpad{left:max(18px,env(safe-area-inset-left))!important;bottom:max(18px,env(safe-area-inset-bottom))!important;top:auto!important}
+
+.touch-controls .left-shoulders{left:max(18px,env(safe-area-inset-left))!important;top:max(54px,calc(env(safe-area-inset-top) + 46px))!important}
+
+.touch-controls .right-shoulders{right:max(18px,env(safe-area-inset-right))!important;top:max(54px,calc(env(safe-area-inset-top) + 46px))!important}
