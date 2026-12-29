@@ -210,3 +210,8 @@ body.reduce-motion *{animation-duration:0ms!important;transition-duration:0ms!im
 .touch-controls .left-shoulders{left:max(18px,env(safe-area-inset-left))!important;top:max(54px,calc(env(safe-area-inset-top) + 46px))!important}
 
 .touch-controls .right-shoulders{right:max(18px,env(safe-area-inset-right))!important;top:max(54px,calc(env(safe-area-inset-top) + 46px))!important}
+/* P54 v1.0.2: usuarios pegados */
+
+#screen-users .profile-list,.profile-list{display:flex!important;flex-direction:row!important;flex-wrap:nowrap!important;justify-content:center!important;align-items:center!important;gap:14px!important;width:fit-content!important;max-width:96vw!important;margin:0 auto!important;padding:12px 16px!important}
+
+#screen-users .profile-card,.profile-card{flex:0 0 auto!important;width:128px!important;min-width:128px!important;max-width:128px!important;margin:0!important}
