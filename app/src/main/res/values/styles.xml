@@ -1,4 +1,4 @@
-﻿<resources>
+<resources>
     <style name="P54Theme" parent="android:style/Theme.Material.Light.NoActionBar">
         <item name="android:fontFamily">sans</item>
         <item name="android:windowBackground">#000000</item>
