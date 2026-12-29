@@ -1,4 +1,4 @@
-﻿(function(){
+(function(){
 "use strict";
 const methods=new Set(["refreshApps","openApp","getProfiles","getActiveProfile","setActiveProfile","saveProfiles","newPinSalt","hashPin","verifyPin","pickImage","enableMediaPlayback","getConnectivity","openSystemSettings","getDeviceInfo","getBatteryInfo","openAppDetails","openStore","requestExit","shareLocal"]);
 const pending=new Map(), delays=[0,120,400,1200];
