@@ -87,6 +87,52 @@ function updateUserLanguageButton(){const b=$("users-language");if(b){b.textCont
 }initializeP54V10();wire();header();tick();resizeFlow();pauseFlow(true);setInterval(tick,15000);setInterval(updateBattery,60000);setTimeout(pollGamepads,600);bridge.refreshApps();setupBatteryAlerts();refreshPerfHud();
 })();
 
+/* P54 v1.0.4: solo los 4 MP3 originales + notificaciones en segundo plano */
+window.P54Audio=(function(){
+  const files={power:"startup.mp3",wake:"startup.mp3",move:"navigate.mp3",back:"navigate.mp3",menu:"navigate.mp3",connect:"navigate.mp3",notice:"navigate.mp3",error:"navigate.mp3",confirm:"reward.mp3",launch:"reward.mp3",shutdown:"shutdown.mp3"};
+  const cache={};
+  Object.values(files).forEach(f=>{if(!cache[f]){const a=new Audio("assets/js/"+f);a.preload="auto";cache[f]=a;}});
+  let unlocked=false;
+  function unlock(){unlocked=true;document.querySelectorAll("audio").forEach(el=>{el.muted=true;el.pause();});}
+  function play(kind){
+    if(!unlocked||(typeof prefs!=="undefined"&&prefs.audioEnabled===false))return;
+    const f=files[kind];if(!f||!cache[f])return;
+    const a=cache[f];
+    try{a.pause();a.currentTime=0;a.playbackRate=1;a.volume=Math.max(0,Math.min(1,Number((typeof prefs!=="undefined"&&prefs.audioVolume)??1)));const p=a.play();if(p&&typeof p.catch==="function")p.catch(()=>{});}catch(_){}
+  }
+  return{unlock,play,setVolume(){},stop(){Object.values(cache).forEach(a=>{try{a.pause();a.currentTime=0;}catch(_){}});}};
+})();
+
+window.P54Notifications=(function(){
+  const queue=[];let toastEl=null,timer=null;
+  function ensureEl(){
+    if(toastEl)return toastEl;
+    toastEl=document.createElement("div");
+    toastEl.id="p54-bg-toast";
+    toastEl.className="p54-bg-toast hidden";
+    toastEl.setAttribute("role","status");
+    toastEl.setAttribute("aria-live","polite");
+    document.body.appendChild(toastEl);
+    return toastEl;
+  }
+  function push(title,detail){
+    const item={title:String(title||"P54"),detail:String(detail||""),ts:Date.now()};
+    queue.unshift(item);if(queue.length>20)queue.length=20;
+    try{localStorage.setItem("p54_bg_notifications",JSON.stringify(queue));}catch(_){}
+    const el=ensureEl();
+    el.innerHTML='<span class="p54-bg-badge">P54</span><div class="p54-bg-copy"><strong></strong><small></small></div>';
+    el.querySelector("strong").textContent=item.title;
+    el.querySelector("small").textContent=item.detail;
+    el.classList.remove("hidden");
+    if(window.P54Audio)window.P54Audio.play("notice");
+    clearTimeout(timer);timer=setTimeout(()=>el.classList.add("hidden"),4200);
+    return item;
+  }
+  document.addEventListener("visibilitychange",()=>{if(!document.hidden)push("Sesión reanudada","P54 volvió desde segundo plano");});
+  window.addEventListener("online",()=>push("Red conectada","Conexión disponible"));
+  window.addEventListener("offline",()=>push("Sin conexión","Modo local activo"));
+  return{push,list:()=>queue.slice()};
+})();
 
 
 
